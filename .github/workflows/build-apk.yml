@@ -2,7 +2,11 @@ name: Build APK
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -22,21 +26,75 @@ jobs:
       - name: Build debug APK
         run: gradle :app:assembleDebug --stacktrace
 
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk GameShelf.apk
+
       - uses: actions/upload-artifact@v4
         with:
           name: GameShelf-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: GameShelf.apk
 
       - name: Publish to Releases
-        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           name: Game Shelf (latest build)
-          files: app/build/outputs/apk/debug/app-debug.apk
+          files: |
+            GameShelf.apk
+            app/build/outputs/apk/debug/app-debug.apk
           make_latest: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-permissions:
-  contents: write
+  screenshots:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: GameShelf-apk
+
+      - name: Get a free homebrew game for the in-game shots (µCity, GPL-3.0)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dl && gh release download v1.3 -R AntonioND/ucity -D dl
+          ls -la dl
+          for z in dl/*.zip; do [ -f "$z" ] && unzip -o -q "$z" -d dl; done
+          find dl -iname '*.gbc' | head -1 | xargs -I{} cp {} ucity.gbc
+          ls -la ucity.gbc
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Take screenshots
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none
+          script: bash .github/scripts/screenshots.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: shots
+
+      - name: Save screenshots to the "screenshots" branch
+        if: always()
+        run: |
+          [ -d shots ] || exit 0
+          cd shots
+          git init -q -b screenshots
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A && git commit -qm "Screenshots for ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" screenshots

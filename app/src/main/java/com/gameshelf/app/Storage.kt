@@ -49,8 +49,18 @@ class Prefs(ctx: Context) {
         get() = sp.getString("folder", null)
         set(value) = sp.edit().putString("folder", value).apply()
 
+    /** Package of the emulator for a system, or [Launcher.BUILT_IN]. Null = default. */
     fun appFor(system: GameSystem): String? = sp.getString("app_${system.name}", null)
 
     fun setAppFor(system: GameSystem, pkg: String) =
         sp.edit().putString("app_${system.name}", pkg).apply()
+
+    fun lastPlayed(gameId: String): Long = sp.getLong("played_$gameId", 0L)
+
+    fun markPlayed(gameId: String) =
+        sp.edit().putLong("played_$gameId", System.currentTimeMillis()).apply()
+
+    var showControls: Boolean
+        get() = sp.getBoolean("show_controls", true)
+        set(value) = sp.edit().putBoolean("show_controls", value).apply()
 }

@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Installs Game Shelf on the emulator and captures every main screen.
+set -x
+PKG=com.gameshelf.app
+G=/sdcard/Games
+OUT=shots
+mkdir -p "$OUT"
+
+shot() { sleep "${2:-3}"; adb exec-out screencap -p > "$OUT/$1.png"; }
+restart() { adb shell am force-stop $PKG; sleep 1; adb shell am start -n $PKG/.MainActivity "$@"; }
+
+adb install -r GameShelf.apk
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 0
+
+# 1. First launch (no file access yet)
+adb shell am start -n $PKG/.MainActivity
+shot 01-welcome 6
+
+# Sample library: one real free game (µCity) plus placeholder files with homebrew/freeware names.
+mkdir -p lib/GBC lib/GBA lib/NES lib/GB lib/SNES lib/N64 lib/PSP lib/NDS lib/Switch "lib/PC/Cave Story"
+cp ucity.gbc "lib/GBC/uCity.gbc"
+for f in "GBA/Anguna.gba" "GBA/Varooom 3D.gba" "GBA/Celeste Classic.gba" "NES/Blade Buster.nes" "NES/Alter Ego.nes" \
+         "NES/Super Tilt Bro.nes" "GB/Tobu Tobu Girl.gb" "GB/Deadeus.gb" "SNES/Super Boss Gaiden.sfc" \
+         "N64/Flappy Bird 64.z64" "NDS/Pong DS.nds" "PSP/Cavestory.iso" "Switch/Hello World.nsp" "PC/Cave Story/Doukutsu.exe"; do
+  head -c 262144 /dev/urandom > "lib/$f"
+done
+adb shell rm -rf $G
+adb push lib $G
+adb shell appops set $PKG MANAGE_EXTERNAL_STORAGE allow
+
+# 2. Library
+restart --es folder $G
+shot 02-library 10
+
+# 3-5. Sheets
+restart --es demo game
+shot 03-game-details 8
+restart --es demo picker
+shot 04-emulator-picker 6
+restart --es demo settings
+shot 05-settings 6
+
+# 6-8. Built-in player (portrait)
+restart --es play "$G/GBC/uCity.gbc"
+shot 06-loading 2
+sleep 25
+for i in 1 2 3; do adb shell input gamepad keyevent KEYCODE_BUTTON_START; sleep 3; done
+shot 07-in-game 4
+adb shell input gamepad keyevent KEYCODE_BUTTON_MODE
+shot 08-pause-menu 3
+
+# 9. Library with "Continue playing"
+restart
+shot 09-library-continue 8
+
+# 10. Built-in player (landscape)
+adb shell settings put system user_rotation 1
+restart --es play "$G/GBC/uCity.gbc"
+sleep 20
+for i in 1 2; do adb shell input gamepad keyevent KEYCODE_BUTTON_A; sleep 2; done
+shot 10-in-game-landscape 4
+adb shell settings put system user_rotation 0
+
+adb logcat -d > "$OUT/logcat.txt" 2>/dev/null || true
+ls -la "$OUT"
