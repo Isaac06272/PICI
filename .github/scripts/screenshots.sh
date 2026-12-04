@@ -24,7 +24,8 @@ mkdir -p lib/GBC lib/GBA lib/NES lib/GB lib/SNES lib/N64 lib/PSP lib/NDS lib/Swi
 cp ucity.gbc "lib/GBC/uCity.gbc"
 for f in "GBA/Anguna.gba" "GBA/Varooom 3D.gba" "GBA/Celeste Classic.gba" "NES/Blade Buster.nes" "NES/Alter Ego.nes" \
          "NES/Super Tilt Bro.nes" "GB/Tobu Tobu Girl.gb" "GB/Deadeus.gb" "SNES/Super Boss Gaiden.sfc" \
-         "N64/Flappy Bird 64.z64" "NDS/Pong DS.nds" "PSP/Cavestory.iso" "Switch/Hello World.nsp" "PC/Cave Story/Doukutsu.exe"; do
+         "N64/Flappy Bird 64.z64" "NDS/Pong DS.nds" "PSP/Cavestory.iso" "Switch/Hello World.nsp" "PC/Cave Story/Doukutsu.exe" \
+         "GBA/Advance Wars (USA).gba" "SNES/Aladdin.sfc" "NES/Adventure Island.nes"; do
   head -c 262144 /dev/urandom > "lib/$f"
 done
 # A DOS program: "MZ" header with no Windows (PE) header, so it's listed as a built-in DOS game.
@@ -40,9 +41,19 @@ adb shell rm -rf $G
 adb push lib $G
 adb shell appops set $PKG MANAGE_EXTERNAL_STORAGE allow
 
+# Box-art server check (from the runner), for the logs.
+curl -sS -A Enji -o /tmp/list.html -w "libretro listing: %{http_code}\n" "https://thumbnails.libretro.com/Nintendo%20-%20Game%20Boy%20Advance/Named_Boxarts/" || true
+grep -o 'href="[^"]*Advance Wars[^"]*"' /tmp/list.html | head -3 || true
+grep -o 'href="[^"]*Advance%20Wars[^"]*"' /tmp/list.html | head -3 || true
+head -c 600 /tmp/list.html || true
+
 # 2. Library
 restart --es folder $G
 shot 02-library 10
+sleep 20
+shot 02b-library-covers 1
+adb logcat -d -s EnjiCovers > "$OUT/covers-log.txt" || true
+cat "$OUT/covers-log.txt"
 
 # 3-5. Sheets
 restart --es demo game

@@ -2,6 +2,7 @@ package com.gameshelf.app
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.compose.runtime.mutableStateMapOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -31,6 +32,7 @@ object Covers {
     private val indexLocks = ConcurrentHashMap<String, Mutex>()
     private val indexes = ConcurrentHashMap<String, BoxArtMatcher.Index>()
 
+    private const val TAG = "EnjiCovers"
     private const val THUMBS = "https://thumbnails.libretro.com"
     private const val INDEX_MAX_AGE = 30L * 24 * 60 * 60 * 1000
 
@@ -42,8 +44,9 @@ object Covers {
         val found = withContext(Dispatchers.IO) {
             custom(ctx, game)?.takeIf { it.exists() }
                 ?: local(game)
-                ?: runCatching { remote(ctx, game) }.getOrNull()
+                ?: runCatching { remote(ctx, game) }.onFailure { Log.w(TAG, "${game.name}: ${it}") }.getOrNull()
         }
+        Log.i(TAG, "${game.name} -> ${found ?: "no cover"}")
         withContext(Dispatchers.Main) { if (found != null) models[game.id] = found else models.remove(game.id) }
     }
 
@@ -130,8 +133,11 @@ object Covers {
             val cache = File(ctx.filesDir, "boxart-index/${folder.replace(Regex("[^A-Za-z0-9]+"), "_")}.txt")
             val fresh = cache.isFile && System.currentTimeMillis() - cache.lastModified() < INDEX_MAX_AGE
             val names = if (fresh) cache.readLines() else {
-                val downloaded = runCatching { fromLibretro(folder) }.getOrNull()?.takeIf { it.isNotEmpty() }
-                    ?: runCatching { fromGitHub(folder) }.getOrNull()?.takeIf { it.isNotEmpty() }
+                val downloaded = runCatching { fromLibretro(folder) }
+                    .onFailure { Log.w(TAG, "libretro list for $folder: $it") }.getOrNull()?.takeIf { it.isNotEmpty() }
+                    ?: runCatching { fromGitHub(folder) }
+                        .onFailure { Log.w(TAG, "GitHub list for $folder: $it") }.getOrNull()?.takeIf { it.isNotEmpty() }
+                Log.i(TAG, "$folder: ${downloaded?.size ?: 0} names downloaded")
                 if (downloaded != null) {
                     cache.parentFile?.mkdirs()
                     cache.writeText(downloaded.joinToString("\n"))
