@@ -1,0 +1,18 @@
+12-04 20:26:05.965  4884  4905 W NativeCrashHandlerImpl: java.lang.UnsatisfiedLinkError: dlopen failed: library "libnative_crash_handler_jni.so" not found
+12-04 20:26:08.776  5134  5187 W NativeCrashHandlerImpl: java.lang.UnsatisfiedLinkError: dlopen failed: library "libnative_crash_handler_jni.so" not found
+12-04 20:26:33.956  5870  5870 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-04 20:26:34.148  6497  6497 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-04 20:26:34.289  6522  6522 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-04 20:26:34.575  6545  6545 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-04 20:26:34.733  6570  6570 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-04 20:26:34.936  6590  6590 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-04 20:26:42.585  6718  6718 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-04 20:26:42.675  6737  6737 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-04 20:26:45.946  6764  6764 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-04 20:26:46.065  6782  6782 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-04 20:26:46.155  6800  6800 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-04 20:26:46.227  6818  6818 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-04 20:26:48.963  6894  6894 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-04 20:26:49.051  6913  6913 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-04 20:26:49.124  6931  6931 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-04 20:26:49.212  6949  6949 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
