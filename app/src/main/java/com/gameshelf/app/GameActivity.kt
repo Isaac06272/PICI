@@ -376,7 +376,7 @@ class GameActivity : ComponentActivity() {
         retroView?.reset()
     }
 
-    private fun setFastForward(on: Boolean) {
+    private fun applyFastForward(on: Boolean) {
         fastForward = on
         LibretroDroid.setFrameSpeed(if (on) 2 else 1)
     }
@@ -511,7 +511,7 @@ class GameActivity : ComponentActivity() {
                         Spacer(Modifier.height(10.dp))
                     }
                     HorizontalDivider(color = Brand.Outline, modifier = Modifier.padding(vertical = 6.dp))
-                    ToggleRow("Fast-forward", "Run the game at double speed", fastForward) { setFastForward(it) }
+                    ToggleRow("Fast-forward", "Run the game at double speed", fastForward) { applyFastForward(it) }
                     ToggleRow("Touch controls", "Hide them when using a controller", controlsVisible) { setControls(it) }
                     MenuRow("Restart game", "Start again from the beginning") { restart() }
                     HorizontalDivider(color = Brand.Outline, modifier = Modifier.padding(vertical = 6.dp))
