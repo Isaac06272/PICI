@@ -12,10 +12,11 @@ restart() { adb shell am force-stop $PKG; sleep 1; adb shell am start -n $PKG/.M
 adb install -r Enji.apk
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
+adb shell wm user-rotation lock 0 || true
 
 # 1. First launch (no file access yet)
 adb shell am start -n $PKG/.MainActivity
-shot 00-intro 8
+shot 00-intro 3
 shot 01-welcome 8
 
 # Sample library: one real free game (µCity) plus placeholder files with homebrew/freeware names.
@@ -79,6 +80,7 @@ shot 09-library-continue 8
 
 # 10. Built-in player (landscape)
 adb shell settings put system user_rotation 1
+adb shell wm user-rotation lock 1 || true
 restart --es play "$G/GBC/uCity.gbc"
 sleep 20
 for i in 1 2; do adb shell input gamepad keyevent KEYCODE_BUTTON_A; sleep 2; done
@@ -92,6 +94,7 @@ sleep 2
 restart
 shot 12-library-landscape 12
 adb shell settings put system user_rotation 0
+adb shell wm user-rotation lock 0 || true
 
 adb logcat -d > "$OUT/logcat.txt" 2>/dev/null || true
 ls -la "$OUT"
