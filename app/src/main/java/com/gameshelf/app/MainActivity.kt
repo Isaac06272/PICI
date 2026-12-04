@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity() {
         showIntro = savedInstanceState == null && prefs.intro && !Look.reduceMotion(this) && demo == null && intent.getStringExtra(EXTRA_PLAY) == null
         intent.getStringExtra(EXTRA_PLAY)?.let { path ->
             val file = File(path)
-            val system = GameSystem.forExtension(file.extension)
+            val system = GameScanner.systemFor(file)
             if (system?.builtIn == true) {
                 Launcher.launch(this, Game(file, GameScanner.cleanName(file.nameWithoutExtension), system, ""), Launcher.BUILT_IN)
             }

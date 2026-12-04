@@ -9,6 +9,10 @@ on:
         description: Also take screenshots on an emulator (slow, about 15 minutes)
         type: boolean
         default: false
+      script:
+        description: Emulator script to run when screenshots is on
+        type: string
+        default: screenshots.sh
 
 permissions:
   contents: write
@@ -108,7 +112,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none
-          script: bash .github/scripts/screenshots.sh
+          script: bash .github/scripts/${{ inputs.script || 'screenshots.sh' }}
 
       - uses: actions/upload-artifact@v4
         if: always()

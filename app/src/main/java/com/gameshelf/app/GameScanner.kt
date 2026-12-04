@@ -29,6 +29,14 @@ object GameScanner {
     // Engine data that sits next to Doom games but isn't a game.
     private val doomHelpers = setOf("prboom", "prboom-plus", "freedm-extras")
 
+    /** Which built-in system plays a single file (used when a game is opened directly). */
+    fun systemFor(f: File): GameSystem? = when {
+        f.extension.equals("exe", true) && f.nameWithoutExtension.equals("doukutsu", true) -> GameSystem.CAVESTORY
+        f.name.equals("pak0.pak", true) -> GameSystem.QUAKE
+        generateSequence(f.parentFile) { it.parentFile }.take(4).any { it.name.equals("scummvm", true) } -> GameSystem.SCUMMVM
+        else -> GameSystem.forExtension(f.extension)
+    }
+
     /** The file to hand ScummVM: its own ".scummvm" file if there is one, else any game file. */
     fun scummvmContent(folder: File): File? {
         val files = folder.walkTopDown().maxDepth(3).filter { it.isFile && !it.name.startsWith(".") }.toList()
