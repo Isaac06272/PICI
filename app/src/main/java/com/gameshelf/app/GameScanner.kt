@@ -1,6 +1,7 @@
 package com.gameshelf.app
 
 import java.io.File
+import java.io.RandomAccessFile
 import java.net.URLEncoder
 
 data class Game(
@@ -29,40 +30,95 @@ object GameScanner {
         "(?i)^(unins\\d*|uninstall.*|setup|install(er)?|vc_?redist.*|dxsetup|dxwebsetup|" +
             "dotnet.*|ue4prereq.*|crash(report|handler|pad).*|notification_helper|.*_?updater)$"
     )
+    // Helper programs that come with DOS games.
+    private val dosHelpers = Regex(
+        "(?i)^(setup|install|instal|config|setsound|sound|sndsetup|soundset|setblast|setmain|setd|" +
+            "readme|catalog|order|patch|dos4gw|cwsdpmi|pkunzip|unzip|lha|univbe|vesa.*|ipxsetup|sersetup|go32.*)$"
+    )
     private val skipFolders = setOf("android", "bios", "saves", "states")
 
     fun scan(root: File, maxDepth: Int = 8): List<Game> {
         val found = mutableListOf<Game>()
-        walk(root, root, 0, maxDepth, null, found)
+        val programs = linkedMapOf<File, MutableList<File>>()
+        walk(root, root, 0, maxDepth, null, found, programs)
+        // A PC game folder usually holds several programs; list the folder once, with its main one.
+        for ((folder, files) in programs) {
+            val main = pickProgram(folder, files)
+            addProgram(found, main, folder.name)
+        }
         return found.distinctBy { it.id }.sortedBy { it.name.lowercase() }
     }
 
-    private fun walk(root: File, dir: File, depth: Int, maxDepth: Int, inheritedHint: GameSystem?, out: MutableList<Game>) {
+    private fun addProgram(found: MutableList<Game>, f: File, name: String) {
+        val dos = f.extension.equals("com", true) || isDosProgram(f)
+        found += Game(f, name, if (dos) GameSystem.DOS else GameSystem.PC, f.name)
+    }
+
+    private fun walk(
+        root: File, dir: File, depth: Int, maxDepth: Int, inheritedHint: GameSystem?,
+        out: MutableList<Game>, programs: MutableMap<File, MutableList<File>>,
+    ) {
         val children = dir.listFiles() ?: return
         val hint = GameSystem.folderHints[dir.name.lowercase()] ?: inheritedHint
 
         for (f in children) {
             if (f.name.startsWith(".")) continue
             if (f.isDirectory) {
-                if (depth < maxDepth && f.name.lowercase() !in skipFolders) walk(root, f, depth + 1, maxDepth, hint, out)
+                if (depth < maxDepth && f.name.lowercase() !in skipFolders) walk(root, f, depth + 1, maxDepth, hint, out, programs)
                 continue
             }
 
             val ext = f.extension.lowercase()
+            if (ext == "exe" || ext == "com") {
+                if (ignoredExe.matches(f.nameWithoutExtension)) continue
+                val parent = f.parentFile
+                if (parent != null && parent != root) {
+                    // "Games/Hollow Knight/hollow_knight.exe" -> "Hollow Knight"
+                    programs.getOrPut(parent) { mutableListOf() } += f
+                } else {
+                    addProgram(out, f, cleanName(f.nameWithoutExtension))
+                }
+                continue
+            }
+
             val system = GameSystem.forExtension(ext)
                 ?: if (ext == "zip" && hint?.builtIn == true) hint else null
             if (system == null) continue
-
-            if (system == GameSystem.PC) {
-                if (ignoredExe.matches(f.nameWithoutExtension)) continue
-                // "Games/Hollow Knight/hollow_knight.exe" -> "Hollow Knight"
-                val parent = f.parentFile
-                val name = if (parent != null && parent != root) parent.name else cleanName(f.nameWithoutExtension)
-                out += Game(f, name, system, f.name)
-            } else {
-                out += Game(f, cleanName(f.nameWithoutExtension), system, formatSize(f.length()))
-            }
+            out += Game(f, cleanName(f.nameWithoutExtension), system, formatSize(f.length()))
         }
+    }
+
+    /** The program that starts the game: named like its folder if possible, never an installer. */
+    private fun pickProgram(folder: File, files: List<File>): File {
+        val usable = files.filterNot { dosHelpers.matches(it.nameWithoutExtension) }.ifEmpty { files }
+        val key = folder.name.lowercase().filter { it.isLetterOrDigit() }
+        fun matchesFolder(f: File): Boolean {
+            val n = f.nameWithoutExtension.lowercase().filter { it.isLetterOrDigit() }
+            return n.length >= 3 && key.isNotEmpty() && (key.startsWith(n) || n.startsWith(key) || key.contains(n))
+        }
+        return usable.maxWith(
+            compareBy<File>({ matchesFolder(it) }, { it.extension.equals("exe", true) }, { it.length() })
+        )
+    }
+
+    /**
+     * True for MS-DOS programs (including DOS/4GW games like Doom), false for Windows ones.
+     * Windows programs have a "PE" (or old "NE") header after the DOS stub; DOS programs don't.
+     */
+    fun isDosProgram(f: File): Boolean = try {
+        RandomAccessFile(f, "r").use { raf ->
+            val len = raf.length()
+            if (len < 64) return false
+            if (raf.read() != 'M'.code || raf.read() != 'Z'.code) return false
+            raf.seek(0x3C)
+            val off = Integer.reverseBytes(raf.readInt()).toLong() and 0xFFFFFFFFL
+            if (off < 64 || off + 2 > len) return true
+            raf.seek(off)
+            val sig = String(byteArrayOf(raf.readByte(), raf.readByte()), Charsets.US_ASCII)
+            sig != "PE" && sig != "NE"
+        }
+    } catch (e: Exception) {
+        false
     }
 
     /** "Pokemon - Emerald Version (USA, Europe) [!]" -> "Pokemon - Emerald Version" */

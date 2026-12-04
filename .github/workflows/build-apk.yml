@@ -35,6 +35,7 @@ jobs:
           path: GameShelf.apk
 
       - name: Publish to Releases
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
@@ -88,13 +89,16 @@ jobs:
           name: screenshots
           path: shots
 
+      # main -> "screenshots"; any other branch (run by hand) -> "screenshots-preview"
       - name: Save screenshots to the "screenshots" branch
         if: always()
         run: |
           [ -d shots ] || exit 0
+          BRANCH=screenshots
+          [ "$GITHUB_REF" = "refs/heads/main" ] || BRANCH=screenshots-preview
           cd shots
-          git init -q -b screenshots
+          git init -q -b "$BRANCH"
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git add -A && git commit -qm "Screenshots for ${GITHUB_SHA::7}"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" screenshots
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" "$BRANCH"

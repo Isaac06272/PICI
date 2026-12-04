@@ -10,7 +10,9 @@ Point Game Shelf at your games folder. It sorts everything by system, shows box 
 
 | Built in (no other app needed) | Needs a separate emulator app |
 |---|---|
-| NES · SNES · Game Boy / Color / Advance · Nintendo 64 · Nintendo DS · Nintendo 3DS · Mega Drive / Genesis · Master System · Game Gear · PlayStation · PSP · PC Engine · Neo Geo Pocket · WonderSwan · Atari Lynx / 2600 / 7800 · Arcade (FBNeo) · DOS | GameCube / Wii (Dolphin) · Nintendo Switch (a Switch emulator) · PC / Windows (Winlator) |
+| NES · SNES · Game Boy / Color / Advance · Nintendo 64 · Nintendo DS · Nintendo 3DS · Mega Drive / Genesis · Master System · Game Gear · PlayStation · PSP · PC Engine · Neo Geo Pocket · WonderSwan · Atari Lynx / 2600 / 7800 · Arcade (FBNeo) · DOS PC games | GameCube / Wii (Dolphin) · Nintendo Switch (a Switch emulator) · PC / Windows (Winlator) |
+
+**PC games:** classic DOS games (`.exe`/`.com`, or a zipped game in a `DOS/` folder) play right inside Game Shelf. Game Shelf reads each program's header to tell DOS programs from Windows ones. Windows games still need Winlator: running them needs a full Windows compatibility layer (Wine plus an x86 translator), which is far too big to build into a game library.
 
 Each built-in emulator downloads once, about 1–30 MB, the first time you play that system, so the app itself stays small.
 
@@ -36,8 +38,9 @@ Games/
   PSP/      Game.iso / Game.cso
   arcade/   sf2.zip                 (.zip files are recognised by folder name)
   bios/     scph5501.bin, lynxboot.img …   (BIOS files, if a game needs one)
+  DOS/      Commander Keen/KEEN1.EXE   ← DOS games: one folder each, plays built in
 Download/
-  Hollow Knight/hollow_knight.exe   ← PC games: listed by folder name
+  Hollow Knight/hollow_knight.exe   ← Windows games: listed by folder name, open in Winlator
 ```
 
 Tip: name your files the No-Intro way, for example `Game Name (USA).gba`, and Game Shelf will find their box art automatically.

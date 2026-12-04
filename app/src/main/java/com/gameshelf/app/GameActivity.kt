@@ -16,6 +16,7 @@ import android.widget.Space
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -431,19 +432,21 @@ class GameActivity : ComponentActivity() {
 
     @Composable
     private fun StatusScreen(status: String?, progress: Float?, error: String?) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Brand.Background)
-                .padding(32.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(max = 360.dp)) {
+        GlowBackground(systemColor(system), Modifier.fillMaxSize()) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(32.dp)
+                    .widthIn(max = 360.dp),
+            ) {
+                SystemBadge(system, 84.dp, filled = true)
+                Spacer(Modifier.height(18.dp))
                 SystemPill(system)
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(12.dp))
                 Text(
                     gameName,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = GameType.hero,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -455,9 +458,9 @@ class GameActivity : ComponentActivity() {
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
                     if (progress != null && progress >= 0f) {
-                        LinearProgressIndicator(progress = { progress }, modifier = mod, trackColor = Brand.SurfaceHighest)
+                        LinearProgressIndicator(progress = { progress }, modifier = mod, color = systemTint(system), trackColor = Brand.SurfaceHighest)
                     } else {
-                        LinearProgressIndicator(modifier = mod, trackColor = Brand.SurfaceHighest)
+                        LinearProgressIndicator(modifier = mod, color = systemTint(system), trackColor = Brand.SurfaceHighest)
                     }
                     Spacer(Modifier.height(14.dp))
                     val pct = if (progress != null && progress > 0f) "  ·  ${(progress * 100).toInt()}%" else ""
@@ -483,31 +486,30 @@ class GameActivity : ComponentActivity() {
                 shape = RoundedCornerShape(28.dp),
                 color = Brand.Surface,
                 tonalElevation = 0.dp,
+                border = BorderStroke(1.dp, Brand.Outline),
                 modifier = Modifier
                     .padding(24.dp)
                     .widthIn(max = 380.dp)
                     .fillMaxWidth(),
             ) {
                 Column(Modifier.padding(vertical = 20.dp)) {
-                    Column(Modifier.padding(horizontal = 24.dp)) {
-                        Text("PAUSED", style = MaterialTheme.typography.labelSmall, color = Brand.Accent)
-                        Spacer(Modifier.height(6.dp))
-                        Text(gameName, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(system.label, style = MaterialTheme.typography.bodySmall, color = Brand.TextDim)
+                    Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SystemBadge(system, 48.dp, filled = true)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("PAUSED", style = GameType.eyebrow, color = Brand.Accent)
+                            Text(gameName, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(system.label, style = MaterialTheme.typography.bodySmall, color = Brand.TextDim)
+                        }
                     }
                     Spacer(Modifier.height(18.dp))
-                    Button(
-                        onClick = { resumeFromMenu() },
-                        shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(vertical = 14.dp),
+                    GradientButton(
+                        "Resume",
+                        { resumeFromMenu() },
                         modifier = Modifier
                             .padding(horizontal = 20.dp)
                             .fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Resume", style = MaterialTheme.typography.titleSmall)
-                    }
+                    )
                     Spacer(Modifier.height(10.dp))
                     if (system.supportsStates) {
                         Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

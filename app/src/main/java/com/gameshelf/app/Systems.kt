@@ -72,15 +72,15 @@ enum class GameSystem(
         thumbnails = "Nintendo - Nintendo 3DS",
     ),
     GENESIS(
-        "Mega Drive / Genesis", "MD", 0xFF3B4A5E, setOf("md", "gen", "smd"), "genesis_plus_gx",
+        "Mega Drive / Genesis", "MD", 0xFF3D63B0, setOf("md", "gen", "smd"), "genesis_plus_gx",
         thumbnails = "Sega - Mega Drive - Genesis",
     ),
     SMS(
-        "Master System", "SMS", 0xFF4F5D73, setOf("sms"), "genesis_plus_gx", PadLayout.TWO_BUTTONS,
+        "Master System", "SMS", 0xFFC2453A, setOf("sms"), "genesis_plus_gx", PadLayout.TWO_BUTTONS,
         thumbnails = "Sega - Master System - Mark III",
     ),
     GG(
-        "Game Gear", "GG", 0xFF2D3A4D, setOf("gg"), "genesis_plus_gx", PadLayout.TWO_BUTTONS,
+        "Game Gear", "GG", 0xFF2F8FB3, setOf("gg"), "genesis_plus_gx", PadLayout.TWO_BUTTONS,
         thumbnails = "Sega - Game Gear",
     ),
     PS1(
@@ -90,7 +90,7 @@ enum class GameSystem(
         thumbnails = "Sony - PlayStation",
     ),
     PSP(
-        "PlayStation Portable", "PSP", 0xFF3A3F4B, setOf("iso", "cso"), "ppsspp", PadLayout.FULL,
+        "PlayStation Portable", "PSP", 0xFF4E5D8A, setOf("iso", "cso"), "ppsspp", PadLayout.FULL,
         variables = mapOf("ppsspp_frame_duplication" to "enabled"),
         externalApps = listOf("org.ppsspp.ppssppgold", "org.ppsspp.ppsspp"),
         thumbnails = "Sony - PlayStation Portable",
@@ -122,7 +122,8 @@ enum class GameSystem(
         thumbnails = "Atari - 7800",
     ),
     ARCADE("Arcade", "ARC", 0xFFE0A030, emptySet(), "fbneo", PadLayout.ARCADE),
-    DOS("DOS", "DOS", 0xFF4D6B5C, setOf("dosz"), "dosbox_pure", PadLayout.FULL, supportsStates = false),
+    // DOS programs (.exe/.com) are told apart from Windows ones by GameScanner and run in DOSBox Pure.
+    DOS("DOS (PC classics)", "DOS", 0xFF3F8F6A, setOf("dosz", "com"), "dosbox_pure", PadLayout.FULL, supportsStates = false),
 
     // These need a separate emulator app: they're too big to run inside Game Shelf.
     GAMECUBE(

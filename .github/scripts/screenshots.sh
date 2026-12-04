@@ -18,13 +18,16 @@ adb shell am start -n $PKG/.MainActivity
 shot 01-welcome 6
 
 # Sample library: one real free game (µCity) plus placeholder files with homebrew/freeware names.
-mkdir -p lib/GBC lib/GBA lib/NES lib/GB lib/SNES lib/N64 lib/PSP lib/NDS lib/Switch "lib/PC/Cave Story"
+mkdir -p lib/GBC lib/GBA lib/NES lib/GB lib/SNES lib/N64 lib/PSP lib/NDS lib/Switch "lib/PC/Cave Story" "lib/DOS/Commander Keen"
 cp ucity.gbc "lib/GBC/uCity.gbc"
 for f in "GBA/Anguna.gba" "GBA/Varooom 3D.gba" "GBA/Celeste Classic.gba" "NES/Blade Buster.nes" "NES/Alter Ego.nes" \
          "NES/Super Tilt Bro.nes" "GB/Tobu Tobu Girl.gb" "GB/Deadeus.gb" "SNES/Super Boss Gaiden.sfc" \
          "N64/Flappy Bird 64.z64" "NDS/Pong DS.nds" "PSP/Cavestory.iso" "Switch/Hello World.nsp" "PC/Cave Story/Doukutsu.exe"; do
   head -c 262144 /dev/urandom > "lib/$f"
 done
+# A DOS program: "MZ" header with no Windows (PE) header, so it's listed as a built-in DOS game.
+{ printf 'MZ'; head -c 254 /dev/zero; head -c 4096 /dev/urandom; } > "lib/DOS/Commander Keen/KEEN1.EXE"
+cp "lib/DOS/Commander Keen/KEEN1.EXE" "lib/DOS/Commander Keen/SETUP.EXE"
 adb shell rm -rf $G
 adb push lib $G
 adb shell appops set $PKG MANAGE_EXTERNAL_STORAGE allow
@@ -40,6 +43,8 @@ restart --es demo picker
 shot 04-emulator-picker 6
 restart --es demo settings
 shot 05-settings 6
+restart --es demo console
+shot 05b-console-filter 8
 
 # 6-8. Built-in player (portrait)
 restart --es play "$G/GBC/uCity.gbc"
