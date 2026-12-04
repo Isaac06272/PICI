@@ -179,6 +179,7 @@ fun LibraryScreen(hasAccess: Boolean, onRequestAccess: () -> Unit, demo: String?
     var filter by remember { mutableStateOf<GameSystem?>(null) }
     var query by remember { mutableStateOf("") }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
+    var editPad by remember { mutableStateOf<PadLayout?>(null) }
     var version by remember { mutableIntStateOf(0) } // bumps when emulator choices / play history change
     var demoShown by remember { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
@@ -493,9 +494,28 @@ fun LibraryScreen(hasAccess: Boolean, onRequestAccess: () -> Unit, demo: String?
             onChangeFolder = { pickFolder.launch(null) },
             onUseDownload = { useFolder(StorageAccess.downloadFolder) },
             onPickEmulator = { sheet = Sheet.Picker(it, null) },
+            onEditControls = { sheet = null; editPad = it },
             onDismiss = { sheet = null },
         )
         null -> Unit
+    }
+
+    editPad?.let { layout ->
+        val preview = systems.firstOrNull { it.pad == layout && it.builtIn }
+            ?: GameSystem.entries.firstOrNull { it.pad == layout && it.builtIn }
+        val close = {
+            Sfx.play(Sfx.Sound.BACK)
+            editPad = null
+            sheet = Sheet.SettingsSheet
+        }
+        BackHandler { close() }
+        TouchControlsEditor(
+            layout = layout,
+            prefs = prefs,
+            onChanged = {},
+            onDone = close,
+            backdrop = { landscape -> PreviewScreen(preview, landscape) },
+        )
     }
 
     if (InputMode.controller && hasAccess && current != null) {
@@ -985,6 +1005,7 @@ private fun SettingsSheet(
     onChangeFolder: () -> Unit,
     onUseDownload: () -> Unit,
     onPickEmulator: (GameSystem) -> Unit,
+    onEditControls: (PadLayout) -> Unit,
     onDismiss: () -> Unit,
 ) {
     AppSheet(onDismiss) { first ->
@@ -1036,6 +1057,41 @@ private fun SettingsSheet(
                         }
                     }
                 }
+            }
+        }
+
+        Spacer(Modifier.height(20.dp))
+        SettingsLabel("Touch controls")
+        Text(
+            "Move and resize every on-screen button. Each kind of console has its own layout, used by all its games.",
+            style = MaterialTheme.typography.bodySmall,
+            color = Brand.TextDim,
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 6.dp),
+        )
+        for (layout in PadLayout.entries) {
+            val users = GameSystem.entries.filter { it.pad == layout && it.builtIn }
+            if (users.isEmpty()) continue
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .fillMaxWidth()
+                    .menuClick({ onEditControls(layout) })
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                SystemBadge(users.first(), 36.dp)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(TouchLayouts.title(layout), style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        users.joinToString(", ") { it.short },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Brand.TextDim,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Icon(Icons.Filled.KeyboardArrowRight, null, tint = Brand.TextDim)
             }
         }
 

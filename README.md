@@ -60,6 +60,6 @@ To build locally, open the project in Android Studio and choose Build → Build 
 
 ## Credits and licence
 
-Emulation is powered by [LibretroDroid](https://github.com/Swordfish90/LibretroDroid) and [RadialGamePad](https://github.com/Swordfish90/RadialGamePad) by Filippo Scognamiglio. The cores are open-source libretro emulators, built by the [LemuroidCores](https://github.com/Swordfish90/LemuroidCores) project. Those libraries are GPL-3.0, so Enji is distributed under the **GPL-3.0** too.
+Emulation is powered by [LibretroDroid](https://github.com/Swordfish90/LibretroDroid) by Filippo Scognamiglio. The cores are open-source libretro emulators, built by the [LemuroidCores](https://github.com/Swordfish90/LemuroidCores) project. LibretroDroid is GPL-3.0, so Enji is distributed under the **GPL-3.0** too.
 
 Use only games you own and have dumped yourself, or free homebrew.

@@ -77,7 +77,7 @@ class Prefs(ctx: Context) {
         get() = sp.getInt("winlator_container", 1)
         set(value) = sp.edit().putInt("winlator_container", value).apply()
 
-    // Touch controls layout (Pause menu > Customize touch controls).
+    // Touch controls (Settings or Pause menu > Customize touch controls).
     var padScale: Float
         get() = sp.getFloat("pad_scale", 1f)
         set(value) = sp.edit().putFloat("pad_scale", value).apply()
@@ -86,15 +86,20 @@ class Prefs(ctx: Context) {
         get() = sp.getFloat("pad_opacity", 1f)
         set(value) = sp.edit().putFloat("pad_opacity", value).apply()
 
-    /** How far the controls are raised from the bottom edge, in dp. */
-    var padLift: Float
-        get() = sp.getFloat("pad_lift", 0f)
-        set(value) = sp.edit().putFloat("pad_lift", value).apply()
+    /** Small vibration when a touch control is pressed. */
+    var padHaptics: Boolean
+        get() = sp.getBoolean("pad_haptics", true)
+        set(value) = sp.edit().putBoolean("pad_haptics", value).apply()
 
-    /** Gap between the controls and the sides of the screen, in dp. */
-    var padInset: Float
-        get() = sp.getFloat("pad_inset", 12f)
-        set(value) = sp.edit().putFloat("pad_inset", value).apply()
+    /** Where each touch control sits, per kind of console and orientation (only moved ones). */
+    fun touchLayout(layout: PadLayout, landscape: Boolean): Map<String, Placement> =
+        TouchLayouts.decode(sp.getString(touchKey(layout, landscape), "")!!)
+
+    fun setTouchLayout(layout: PadLayout, landscape: Boolean, places: Map<String, Placement>) =
+        sp.edit().putString(touchKey(layout, landscape), TouchLayouts.encode(places)).apply()
+
+    private fun touchKey(layout: PadLayout, landscape: Boolean) =
+        "touch_${layout.name}_${if (landscape) "land" else "port"}"
 
     /** Controller remapping: physical key code -> the button it acts as. */
     var buttonMap: Map<Int, Int>

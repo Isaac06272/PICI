@@ -11,8 +11,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.Space
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
@@ -48,14 +46,11 @@ import com.swordfish.libretrodroid.LibretroDroid
 import com.swordfish.libretrodroid.ShaderConfig
 import com.swordfish.libretrodroid.Variable
 import com.swordfish.libretrodroid.ViewportAlignment
-import com.swordfish.radialgamepad.library.RadialGamePad
-import com.swordfish.radialgamepad.library.event.Event
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -88,8 +83,9 @@ class GameActivity : ComponentActivity() {
     private lateinit var overlay: ComposeView
 
     private var retroView: GLRetroView? = null
-    private var padsRow: LinearLayout? = null
-    private var padsJob: Job? = null
+    private var padsView: ComposeView? = null
+    /** Bumps when the touch controls' layout changes, so they redraw. */
+    private var padsVersion by mutableIntStateOf(0)
     private var buttonMap by mutableStateOf<Map<Int, Int>>(emptyMap())
     /** Game button waiting for a controller press (Controller buttons screen). */
     private var waitingFor by mutableStateOf<Int?>(null)
@@ -160,8 +156,8 @@ class GameActivity : ComponentActivity() {
     private fun show(s: Screen) {
         screen = s
         overlay.visibility = if (s == Screen.Playing) View.GONE else View.VISIBLE
-        // The editor always shows the controls, so you can see what you change.
-        padsRow?.visibility = if (controlsVisible || s == Screen.Controls) View.VISIBLE else View.GONE
+        // The editor draws its own copy of the controls.
+        padsView?.visibility = if (controlsVisible && s != Screen.Controls) View.VISIBLE else View.GONE
     }
 
     private suspend fun prepareAndStart() {
@@ -235,7 +231,7 @@ class GameActivity : ComponentActivity() {
         retroView = view
         lifecycle.addObserver(view)
         root.addView(view, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        addPads(portrait)
+        addPads()
 
         lifecycleScope.launch {
             view.getGLRetroErrors().collect { code ->
@@ -273,59 +269,28 @@ class GameActivity : ComponentActivity() {
 
     // ---------- Controls ----------
 
-    private fun addPads(portrait: Boolean) {
-        padsJob?.cancel()
-        padsRow?.let { root.removeView(it) }
-        val left = RadialGamePad(Pads.left(system.pad), 6f, this).apply { gravityX = -1f; gravityY = 1f }
-        val right = RadialGamePad(Pads.right(system.pad), 6f, this).apply { gravityX = 1f; gravityY = 1f }
-        // Pads must never take keyboard focus, or Android draws a grey focus box behind them.
-        listOf(left, right).forEach {
-            it.isFocusable = false
-            it.isFocusableInTouchMode = false
-            if (android.os.Build.VERSION.SDK_INT >= 26) it.defaultFocusHighlightEnabled = false
-        }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(left, LinearLayout.LayoutParams(0, 0, 1f))
-            if (!portrait) addView(Space(context), LinearLayout.LayoutParams(0, 0, 1.4f))
-            addView(right, LinearLayout.LayoutParams(0, 0, 1f))
-            visibility = if (controlsVisible) View.VISIBLE else View.GONE
-        }
-        root.addView(row, 1, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
-        padsRow = row
-        applyPadLayout()
-
-        padsJob = lifecycleScope.launch {
-            merge(left.events(), right.events()).collect { event ->
-                when (event) {
-                    is Event.Button ->
-                        if (event.id == KeyEvent.KEYCODE_BUTTON_MODE) {
-                            if (event.action == KeyEvent.ACTION_UP) openMenu()
-                        } else {
-                            retroView?.sendKeyEvent(event.action, event.id)
-                        }
-                    is Event.Direction -> retroView?.sendMotionEvent(event.id, event.xAxis, event.yAxis)
+    private fun addPads() {
+        if (padsView != null) return
+        val pads = ComposeView(this).apply {
+            setContent {
+                AppTheme {
+                    TouchControlsLayer(
+                        layout = system.pad,
+                        prefs = prefs,
+                        version = padsVersion,
+                        onKey = { action, code -> retroView?.sendKeyEvent(action, code) },
+                        onMotion = { source, x, y -> retroView?.sendMotionEvent(source, x, y) },
+                        onMenu = { openMenu() },
+                    )
                 }
             }
+            // Never take keyboard focus, or Android draws a grey focus box.
+            isFocusable = false
+            isFocusableInTouchMode = false
+            visibility = if (controlsVisible) View.VISIBLE else View.GONE
         }
-    }
-
-    /** Applies the saved size, opacity and position to the touch controls. */
-    private fun applyPadLayout() {
-        val row = padsRow ?: return
-        val dm = resources.displayMetrics
-        val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
-        val height = ((if (portrait) dm.widthPixels else dm.heightPixels) * 0.6f * prefs.padScale).toInt()
-        for (i in 0 until row.childCount) {
-            val lp = row.getChildAt(i).layoutParams
-            lp.height = height
-            row.getChildAt(i).layoutParams = lp
-        }
-        val inset = (prefs.padInset * dm.density).toInt()
-        val bottom = (((if (portrait) 28 else 8) + prefs.padLift) * dm.density).toInt()
-        row.setPadding(inset, 0, inset, bottom)
-        row.alpha = prefs.padOpacity
-        row.requestLayout()
+        root.addView(pads, 1, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        padsView = pads
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -333,7 +298,6 @@ class GameActivity : ComponentActivity() {
         val view = retroView ?: return
         val portrait = newConfig.orientation == Configuration.ORIENTATION_PORTRAIT
         view.viewportAlignment = if (portrait) ViewportAlignment.TOP else ViewportAlignment.CENTER
-        addPads(portrait)
     }
 
     private fun gamepadConnected(): Boolean = InputDevice.getDeviceIds().any { id ->
@@ -469,7 +433,7 @@ class GameActivity : ComponentActivity() {
     private fun setControls(on: Boolean) {
         controlsVisible = on
         prefs.showControls = on
-        padsRow?.visibility = if (on) View.VISIBLE else View.GONE
+        padsView?.visibility = if (on) View.VISIBLE else View.GONE
     }
 
     override fun onPause() {
@@ -597,7 +561,7 @@ class GameActivity : ComponentActivity() {
         val options: @Composable ColumnScope.() -> Unit = {
             ToggleRow("Fast-forward", "Run the game at double speed", fastForward) { applyFastForward(it) }
             ToggleRow("Touch controls", "Hide them when using a controller", controlsVisible) { setControls(it) }
-            MenuRow("Customize touch controls", "Size, see-through and position") {
+            MenuRow("Customize touch controls", "Move and resize each button") {
                 Sfx.play(Sfx.Sound.OPEN)
                 show(Screen.Controls)
             }
@@ -685,98 +649,19 @@ class GameActivity : ComponentActivity() {
         }
     }
 
-    /** Live editor for the touch controls: the game stays paused, the controls update as you drag. */
+    /** Move and resize the touch controls over the paused game. */
     @Composable
     private fun ControlsEditor() {
-        var scale by remember { mutableFloatStateOf(prefs.padScale) }
-        var opacity by remember { mutableFloatStateOf(prefs.padOpacity) }
-        var lift by remember { mutableFloatStateOf(prefs.padLift) }
-        var inset by remember { mutableFloatStateOf(prefs.padInset) }
-        fun save() {
-            prefs.padScale = scale
-            prefs.padOpacity = opacity
-            prefs.padLift = lift
-            prefs.padInset = inset
-            applyPadLayout()
-        }
-        val doneFocus = remember { FocusRequester() }
-        LaunchedEffect(Unit) {
-            delay(50)
-            if (InputMode.controller) runCatching { doneFocus.requestFocus() }
-        }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .safeDrawingPadding()
-                .padding(12.dp),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = Brand.Surface.copy(alpha = 0.96f),
-                border = BorderStroke(1.dp, Brand.Outline),
-                modifier = Modifier
-                    .widthIn(max = 460.dp)
-                    .fillMaxWidth(),
-            ) {
-                Column(
-                    Modifier
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                ) {
-                    Text("Touch controls", style = GameType.eyebrow, color = Brand.Accent)
-                    Text(
-                        "Drag the sliders and watch the controls change.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Brand.TextDim,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    SliderRow("Size", "${(scale * 100).toInt()}%", scale, 0.6f..1.5f) { scale = it; save() }
-                    SliderRow("See-through", "${(opacity * 100).toInt()}%", opacity, 0.2f..1f) { opacity = it; save() }
-                    SliderRow("Height", "${lift.toInt()} dp", lift, 0f..200f) { lift = it; save() }
-                    SliderRow("Distance from edges", "${inset.toInt()} dp", inset, 0f..96f) { inset = it; save() }
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        MenuTile("Reset", Modifier.weight(1f)) {
-                            scale = 1f; opacity = 1f; lift = 0f; inset = 12f
-                            save()
-                        }
-                        GradientButton(
-                            "Done",
-                            {
-                                Sfx.play(Sfx.Sound.BACK)
-                                show(Screen.Menu)
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .focusRequester(doneFocus),
-                            compact = true,
-                            clickSound = false,
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    @Composable
-    private fun SliderRow(label: String, value: String, current: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
-        Column(Modifier.padding(vertical = 2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                Text(value, style = MaterialTheme.typography.labelLarge, color = Brand.Accent)
-            }
-            Slider(
-                value = current,
-                onValueChange = onChange,
-                valueRange = range,
-                colors = SliderDefaults.colors(
-                    thumbColor = Brand.Accent,
-                    activeTrackColor = Brand.Accent,
-                    inactiveTrackColor = Brand.SurfaceHighest,
-                ),
-            )
-        }
+        TouchControlsEditor(
+            layout = system.pad,
+            prefs = prefs,
+            onChanged = { padsVersion++ },
+            onDone = {
+                Sfx.play(Sfx.Sound.BACK)
+                show(Screen.Menu)
+            },
+            backdrop = { Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f))) },
+        )
     }
 
     private val mappable = listOf(

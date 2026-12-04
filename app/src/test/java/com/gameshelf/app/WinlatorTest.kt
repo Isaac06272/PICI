@@ -128,3 +128,25 @@ class BoxArtMatcherTest {
         assertNull(match("Mario"))
     }
 }
+
+class TouchLayoutsTest {
+    @org.junit.Test
+    fun encodeDecodeRoundTrip() {
+        val m = mapOf("a" to Placement(0.8f, 0.7f, 1.2f), "dpad" to Placement(0.2f, 0.75f, 1f))
+        org.junit.Assert.assertEquals(m, TouchLayouts.decode(TouchLayouts.encode(m)))
+        org.junit.Assert.assertTrue(TouchLayouts.decode("").isEmpty())
+        org.junit.Assert.assertTrue(TouchLayouts.decode("junk;x:1,2").isEmpty())
+    }
+
+    @org.junit.Test
+    fun defaultsCoverEveryControlAndStayOnScreen() {
+        for (layout in PadLayout.entries) for ((w, h, land) in listOf(Triple(411f, 914f, false), Triple(914f, 411f, true), Triple(360f, 640f, false))) {
+            val d = TouchLayouts.defaults(layout, w, h, land)
+            for (c in TouchLayouts.controls(layout)) {
+                val p = d[c.id] ?: error("$layout missing ${c.id}")
+                org.junit.Assert.assertTrue("$layout ${c.id} x=${p.x}", p.x in 0f..1f)
+                org.junit.Assert.assertTrue("$layout ${c.id} y=${p.y}", p.y in 0f..1f)
+            }
+        }
+    }
+}
