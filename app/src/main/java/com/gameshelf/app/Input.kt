@@ -117,7 +117,9 @@ fun Modifier.pressable(
             ring -> 1.05f
             else -> 1f
         },
-        spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow),
+        // Tactile press: quick and nearly flat. The controller focus lift keeps a little bounce.
+        if (pressed) spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium)
+        else spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
         label = "press",
     )
     LaunchedEffect(ring) { if (ring) Sfx.play(Sfx.Sound.MOVE) }
