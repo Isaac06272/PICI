@@ -83,6 +83,14 @@ restart --es play "$G/GBC/uCity.gbc"
 sleep 20
 for i in 1 2; do adb shell input gamepad keyevent KEYCODE_BUTTON_A; sleep 2; done
 shot 10-in-game-landscape 4
+adb shell input gamepad keyevent KEYCODE_BUTTON_MODE
+shot 11-pause-menu-landscape 3
+adb shell input gamepad keyevent KEYCODE_BUTTON_B
+sleep 2
+
+# 12. Library in landscape
+restart
+shot 12-library-landscape 12
 adb shell settings put system user_rotation 0
 
 adb logcat -d > "$OUT/logcat.txt" 2>/dev/null || true
