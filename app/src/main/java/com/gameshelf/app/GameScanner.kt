@@ -46,7 +46,17 @@ object GameScanner {
             val main = pickProgram(folder, files)
             addProgram(found, main, folder.name)
         }
-        return found.distinctBy { it.id }.sortedBy { it.name.lowercase() }
+        // Shortcuts exported from Winlator ("Export to frontend"), wherever the games folder is.
+        val export = Winlator.exportFolder
+        if (!export.canonicalPath.startsWith(root.canonicalPath)) found += Winlator.exportedGames()
+        // A Winlator shortcut and the .exe it starts are the same game: keep the shortcut.
+        val viaShortcut = found.filter { it.file.extension.equals("desktop", true) }
+            .mapNotNull { g -> Winlator.readDesktop(g.file)?.let { Winlator.androidPathFor(it.windowsPath)?.path } }
+            .toSet()
+        return found
+            .filterNot { it.system == GameSystem.PC && it.file.path in viaShortcut }
+            .distinctBy { it.id }
+            .sortedBy { it.name.lowercase() }
     }
 
     private fun addProgram(found: MutableList<Game>, f: File, name: String) {
@@ -69,6 +79,10 @@ object GameScanner {
             }
 
             val ext = f.extension.lowercase()
+            if (ext == "desktop") {
+                Winlator.readDesktop(f)?.let { out += Game(f, cleanName(it.name), GameSystem.PC, "Winlator shortcut") }
+                continue
+            }
             if (ext == "exe" || ext == "com") {
                 if (ignoredExe.matches(f.nameWithoutExtension)) continue
                 val parent = f.parentFile

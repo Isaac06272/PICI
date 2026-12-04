@@ -49,4 +49,6 @@ dependencies {
     // Emulation: libretro frontend + on-screen gamepad (both GPL-3.0, by Filippo Scognamiglio)
     implementation("com.github.Swordfish90:LibretroDroid:0.14.0")
     implementation("com.github.Swordfish90:RadialGamePad:2.0.0")
+
+    testImplementation("junit:junit:4.13.2")
 }

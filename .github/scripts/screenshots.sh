@@ -29,6 +29,12 @@ done
 # A DOS program: "MZ" header with no Windows (PE) header, so it's listed as a built-in DOS game.
 { printf 'MZ'; head -c 254 /dev/zero; head -c 4096 /dev/urandom; } > "lib/DOS/Commander Keen/KEEN1.EXE"
 cp "lib/DOS/Commander Keen/KEEN1.EXE" "lib/DOS/Commander Keen/SETUP.EXE"
+# A shortcut exported from Winlator ("Export to frontend") is listed as a PC game.
+mkdir -p wl
+printf '[Desktop Entry]\nName=Celeste\nExec=env WINEPREFIX="/data/data/com.winlator.cmod/files/imagefs/home/xuser/.wine" wine C:\\\\\\\\Celeste\\\\\\\\Celeste.exe\nType=Application\n\n[Extra Data]\ncontainer_id=1\n' > wl/Celeste.desktop
+cat wl/Celeste.desktop
+adb shell mkdir -p /sdcard/Download/Winlator/Frontend
+adb push wl/Celeste.desktop /sdcard/Download/Winlator/Frontend/
 adb shell rm -rf $G
 adb push lib $G
 adb shell appops set $PKG MANAGE_EXTERNAL_STORAGE allow

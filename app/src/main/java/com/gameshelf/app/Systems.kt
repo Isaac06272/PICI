@@ -137,7 +137,7 @@ enum class GameSystem(
     ),
     PC(
         "PC (Windows)", "PC", 0xFF1E88E5, setOf("exe"), null,
-        externalApps = listOf("com.winlator", "com.winlator.cmod"),
+        externalApps = listOf("com.winlator.cmod", "com.winlator"), // Cmod first: it can start games directly
     ),
     ;
 
@@ -148,7 +148,7 @@ enum class GameSystem(
         get() = when (this) {
             GAMECUBE -> "Dolphin"
             SWITCH -> "a Switch emulator"
-            PC -> "Winlator"
+            PC -> "Winlator Cmod"
             else -> "an emulator for this system"
         }
 

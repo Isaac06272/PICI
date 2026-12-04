@@ -12,7 +12,14 @@ Point Game Shelf at your games folder. It sorts everything by system, shows box 
 |---|---|
 | NES · SNES · Game Boy / Color / Advance · Nintendo 64 · Nintendo DS · Nintendo 3DS · Mega Drive / Genesis · Master System · Game Gear · PlayStation · PSP · PC Engine · Neo Geo Pocket · WonderSwan · Atari Lynx / 2600 / 7800 · Arcade (FBNeo) · DOS PC games | GameCube / Wii (Dolphin) · Nintendo Switch (a Switch emulator) · PC / Windows (Winlator) |
 
-**PC games:** classic DOS games (`.exe`/`.com`, or a zipped game in a `DOS/` folder) play right inside Game Shelf. Game Shelf reads each program's header to tell DOS programs from Windows ones. Windows games still need Winlator: running them needs a full Windows compatibility layer (Wine plus an x86 translator), which is far too big to build into a game library.
+**PC games:** classic DOS games (`.exe`/`.com`, or a zipped game in a `DOS/` folder) play right inside Game Shelf. Game Shelf reads each program's header to tell DOS programs from Windows ones. Windows games run in Winlator: running them needs a full Windows compatibility layer (Wine plus an x86 translator), which is far too big to build into a game library.
+
+**Windows games with one tap:** install [Winlator Cmod](https://github.com/coffincolors/winlator). Then tapping a Windows game in Game Shelf starts it straight inside Winlator:
+- Games in your **Download** folder (Winlator's D: drive) just work. Game Shelf writes a Winlator shortcut for them in `Download/Game Shelf/Winlator`.
+- Games installed inside Winlator (on its C: drive): in Winlator, open **Shortcuts**, then use **Export to frontend**. Game Shelf lists everything in `Download/Winlator/Frontend` automatically.
+- Settings → Windows games picks which Winlator container runs them (container 1 by default).
+
+The original Winlator can't start games for other apps, so with it Game Shelf just opens Winlator.
 
 Each built-in emulator downloads once, about 1–30 MB, the first time you play that system, so the app itself stays small.
 
@@ -40,7 +47,7 @@ Games/
   bios/     scph5501.bin, lynxboot.img …   (BIOS files, if a game needs one)
   DOS/      Commander Keen/KEEN1.EXE   ← DOS games: one folder each, plays built in
 Download/
-  Hollow Knight/hollow_knight.exe   ← Windows games: listed by folder name, open in Winlator
+  Hollow Knight/hollow_knight.exe   ← Windows games: listed by folder name, start in Winlator Cmod
 ```
 
 Tip: name your files the No-Intro way, for example `Game Name (USA).gba`, and Game Shelf will find their box art automatically.

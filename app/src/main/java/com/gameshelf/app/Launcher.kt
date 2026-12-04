@@ -15,8 +15,8 @@ object Launcher {
     const val BUILT_IN = "builtin"
 
     const val PC_HINT =
-        "Winlator is open. Add the game from its Shortcuts or file manager. " +
-            "Winlator's D: drive is your Download folder."
+        "Winlator is open. This version can't start games from other apps, so start it from Winlator. " +
+            "For one-tap launching, install Winlator Cmod."
 
     fun isInstalled(ctx: Context, pkg: String): Boolean = try {
         ctx.packageManager.getPackageInfo(pkg, 0)
@@ -72,6 +72,23 @@ object Launcher {
                 ActivityOptions.makeCustomAnimation(ctx, R.anim.game_enter, R.anim.library_exit).toBundle(),
             )
             return null
+        }
+
+        // Windows games: start them right inside Winlator when it supports that.
+        if (game.system == GameSystem.PC && Winlator.canLaunchDirectly(ctx, pkg)) {
+            when (val r = Winlator.launch(ctx, pkg, game, Prefs(ctx).winlatorContainer)) {
+                Winlator.Result.Started -> return null
+                is Winlator.Result.Fallback -> {
+                    ctx.packageManager.getLaunchIntentForPackage(pkg)?.let {
+                        ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                    return r.message
+                }
+            }
+        }
+        // A Winlator shortcut needs Winlator Cmod; other apps can't open it.
+        if (game.file.extension.equals("desktop", true)) {
+            return "This is a Winlator shortcut. Choose Winlator Cmod as the PC emulator (long-press the game) to start it."
         }
 
         // 1) Ask the emulator to open the file directly ("open with").

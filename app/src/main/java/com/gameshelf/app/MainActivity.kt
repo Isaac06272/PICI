@@ -846,7 +846,8 @@ private fun EmulatorPicker(system: GameSystem, current: String?, onPick: (String
             SystemBadge(system, 48.dp, filled = true)
         }
         Text(
-            if (system.builtIn) "The built-in player works out of the box. You can also use another emulator app you've installed."
+            if (system == GameSystem.PC) "Windows games run in Winlator. Winlator Cmod starts them with one tap; with other versions, Winlator opens and you start the game there."
+            else if (system.builtIn) "The built-in player works out of the box. You can also use another emulator app you've installed."
             else if (apps.none { it.recommended }) "${system.label} games need a separate emulator app. Install ${system.suggestion}, or pick the app you use below."
             else "${system.label} games run in a separate emulator app.",
             style = MaterialTheme.typography.bodyMedium,
@@ -999,6 +1000,25 @@ private fun SettingsSheet(
         }
 
         Spacer(Modifier.height(20.dp))
+        SettingsLabel("WINDOWS GAMES")
+        var container by remember { mutableStateOf(prefs.winlatorContainer) }
+        ValueSetting(
+            "Winlator container",
+            "Which Winlator container runs games from your Download folder",
+            "$container",
+        ) {
+            container = container % 8 + 1
+            prefs.winlatorContainer = container
+        }
+        Column(
+            Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Tip("With Winlator Cmod installed, Windows games start with one tap.")
+            Tip("Keep games in your Download folder (Winlator's D: drive), or in Winlator open Shortcuts, then Export to frontend.")
+        }
+
+        Spacer(Modifier.height(20.dp))
         SettingsLabel("CONTROLLER")
         Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             for ((b, what) in listOf(
@@ -1019,6 +1039,7 @@ private fun SettingsSheet(
             Tip("Progress saves automatically when you leave a game.")
             Tip("Put BIOS files in a \"bios\" folder inside your games folder.")
             Tip("DOS games play right here: put each one in its own folder.")
+            Tip("Windows games open in Winlator. See Windows games above for one-tap launching.")
             Tip("Long-press any game to see details or change its emulator.")
         }
     }
@@ -1039,6 +1060,33 @@ private fun ToggleSetting(title: String, subtitle: String, checked: Boolean, onC
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Brand.TextDim)
         }
         Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+@Composable
+private fun ValueSetting(title: String, subtitle: String, value: String, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .padding(horizontal = 12.dp)
+            .fillMaxWidth()
+            .menuClick(onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Brand.TextDim)
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            value,
+            style = GameType.section,
+            color = Brand.Accent,
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(Brand.Accent.copy(alpha = 0.14f))
+                .padding(horizontal = 14.dp, vertical = 4.dp),
+        )
     }
 }
 
