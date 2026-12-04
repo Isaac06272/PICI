@@ -65,6 +65,12 @@ fun DrawScope.drawStripes(color: Color = Color.White.copy(alpha = 0.05f), spacin
 /** Look settings that apply everywhere. */
 object Look {
     var animatedBackground by mutableStateOf(true)
+
+    /** True when the phone's "Remove animations" accessibility setting is on. */
+    fun reduceMotion(ctx: android.content.Context): Boolean =
+        android.provider.Settings.Global.getFloat(
+            ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
+        ) == 0f
 }
 
 /**
@@ -479,9 +485,7 @@ fun HeroCard(
                         .border(1.dp, Brand.Accent.copy(alpha = 0.5f), RoundedCornerShape(50))
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(Brand.Accent))
-                    Spacer(Modifier.width(6.dp))
-                    Text(eyebrow.uppercase(), style = GameType.eyebrow, color = Brand.Accent)
+                    Text(eyebrow, style = GameType.eyebrow, color = Brand.Accent)
                 }
                 Column {
                     Text(game.name, style = GameType.hero, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)

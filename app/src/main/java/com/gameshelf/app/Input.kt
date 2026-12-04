@@ -1,5 +1,8 @@
 package com.gameshelf.app
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import android.view.InputDevice
 import android.view.KeyEvent
 import androidx.compose.animation.core.Spring
@@ -107,6 +110,7 @@ fun Modifier.pressable(
     val pressed by source.collectIsPressedAsState()
     val focused by source.collectIsFocusedAsState()
     val ring = focused && InputMode.controller
+    val haptics = LocalHapticFeedback.current
     val scale by animateFloatAsState(
         when {
             pressed -> 0.95f
@@ -146,7 +150,14 @@ fun Modifier.pressable(
         .combinedClickable(
             interactionSource = source,
             indication = null,
-            onLongClick = onLongClick?.let { lc -> { Sfx.play(Sfx.Sound.OPEN); lc() } },
+            role = Role.Button,
+            onLongClick = onLongClick?.let { lc ->
+                {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    Sfx.play(Sfx.Sound.OPEN)
+                    lc()
+                }
+            },
             onClick = {
                 if (clickSound) Sfx.play(Sfx.Sound.SELECT)
                 onClick()

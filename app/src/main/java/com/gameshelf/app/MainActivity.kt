@@ -110,9 +110,9 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra(EXTRA_FOLDER)?.let { prefs.folder = it }
         Sfx.init(this)
         Sfx.enabled = prefs.sounds
-        Look.animatedBackground = prefs.animatedBackground
+        Look.animatedBackground = prefs.animatedBackground && !Look.reduceMotion(this)
         val demo = intent.getStringExtra(EXTRA_DEMO)
-        showIntro = savedInstanceState == null && prefs.intro && demo == null && intent.getStringExtra(EXTRA_PLAY) == null
+        showIntro = savedInstanceState == null && prefs.intro && !Look.reduceMotion(this) && demo == null && intent.getStringExtra(EXTRA_PLAY) == null
         intent.getStringExtra(EXTRA_PLAY)?.let { path ->
             val file = File(path)
             val system = GameSystem.forExtension(file.extension)
@@ -537,9 +537,9 @@ private fun Header(
                 Text("ENJI", style = GameType.logo, color = Brand.Text)
                 Text(
                     when {
-                        scanning -> "SCANNING YOUR GAMES…"
-                        count == 0 -> "YOUR LIBRARY"
-                        else -> "$count ${if (count == 1) "GAME" else "GAMES"} · $systems ${if (systems == 1) "SYSTEM" else "SYSTEMS"}"
+                        scanning -> "Scanning your games…"
+                        count == 0 -> "Your library"
+                        else -> "$count ${if (count == 1) "game" else "games"} · $systems ${if (systems == 1) "system" else "systems"}"
                     },
                     style = GameType.eyebrow,
                     color = Brand.TextDim,
@@ -784,7 +784,7 @@ private fun AppSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.(Fo
 @Composable
 private fun SheetTitle(eyebrow: String, title: String) {
     Column(Modifier.padding(horizontal = 24.dp)) {
-        Text(eyebrow.uppercase(), style = GameType.eyebrow, color = Brand.Accent)
+        Text(eyebrow, style = GameType.eyebrow, color = Brand.Accent)
         Spacer(Modifier.height(4.dp))
         Text(title, style = MaterialTheme.typography.headlineSmall)
     }
@@ -991,7 +991,7 @@ private fun SettingsSheet(
         SheetTitle("Enji", "Settings")
         Spacer(Modifier.height(18.dp))
 
-        SettingsLabel("GAMES FOLDER")
+        SettingsLabel("Games folder")
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = Brand.SurfaceHigh,
@@ -1016,7 +1016,7 @@ private fun SettingsSheet(
 
         if (systems.isNotEmpty()) {
             Spacer(Modifier.height(20.dp))
-            SettingsLabel("EMULATORS")
+            SettingsLabel("Emulators")
             key(version) {
                 LazyColumn(Modifier.heightIn(max = 320.dp)) {
                     items(systems) { s ->
@@ -1040,7 +1040,7 @@ private fun SettingsSheet(
         }
 
         Spacer(Modifier.height(20.dp))
-        SettingsLabel("LOOK & SOUND")
+        SettingsLabel("Look and sound")
         var sounds by remember { mutableStateOf(prefs.sounds) }
         var intro by remember { mutableStateOf(prefs.intro) }
         var waves by remember { mutableStateOf(prefs.animatedBackground) }
@@ -1061,7 +1061,7 @@ private fun SettingsSheet(
         }
 
         Spacer(Modifier.height(20.dp))
-        SettingsLabel("WINDOWS GAMES")
+        SettingsLabel("Windows games")
         var container by remember { mutableStateOf(prefs.winlatorContainer) }
         ValueSetting(
             "Winlator container",
@@ -1073,14 +1073,14 @@ private fun SettingsSheet(
         }
         Column(
             Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Tip("With Winlator Cmod installed, Windows games start with one tap.")
             Tip("Keep games in your Download folder (Winlator's D: drive), or in Winlator open Shortcuts, then Export to frontend.")
         }
 
         Spacer(Modifier.height(20.dp))
-        SettingsLabel("CONTROLLER")
+        SettingsLabel("Controller")
         Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             for ((b, what) in listOf(
                 "A" to "Play / select", "B" to "Back", "Y" to "Game details",
@@ -1094,7 +1094,7 @@ private fun SettingsSheet(
         }
 
         Spacer(Modifier.height(20.dp))
-        SettingsLabel("GOOD TO KNOW")
+        SettingsLabel("Good to know")
         Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Tip("Each built-in emulator downloads once, the first time you play that system.")
             Tip("Progress saves automatically when you leave a game.")
@@ -1164,14 +1164,6 @@ private fun SettingsLabel(text: String) {
 @Composable
 private fun Tip(text: String) {
     Row {
-        Box(
-            Modifier
-                .padding(top = 7.dp)
-                .size(5.dp)
-                .clip(CircleShape)
-                .background(Brand.Accent)
-        )
-        Spacer(Modifier.width(10.dp))
         Text(text, style = MaterialTheme.typography.bodyMedium, color = Brand.TextDim)
     }
 }

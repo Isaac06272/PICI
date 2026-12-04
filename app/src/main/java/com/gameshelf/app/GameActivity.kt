@@ -121,7 +121,7 @@ class GameActivity : ComponentActivity() {
         prefs = Prefs(this)
         Sfx.init(this)
         Sfx.enabled = prefs.sounds
-        Look.animatedBackground = prefs.animatedBackground
+        Look.animatedBackground = prefs.animatedBackground && !Look.reduceMotion(this)
         prefs.markPlayed(gameFile.path)
         controlsVisible = prefs.showControls && !gamepadConnected()
         hasManualState = stateFile("manual").exists()
@@ -192,7 +192,8 @@ class GameActivity : ComponentActivity() {
     private fun friendlyError(e: Exception): String = when {
         e is java.net.UnknownHostException || e is java.net.ConnectException ->
             "The emulator for ${system.label} needs to be downloaded once. Connect to the internet and try again."
-        else -> e.message ?: "Something went wrong."
+        else -> "${system.label} couldn't start this game" + (e.message?.let { ": $it" } ?: ".") +
+            " Check that the file isn't damaged, or try another emulator from the game's details."
     }
 
     /** Zipped console games are unpacked to the cache; arcade and DOS cores read zips themselves. */
@@ -569,7 +570,7 @@ class GameActivity : ComponentActivity() {
                 SystemBadge(system, 48.dp, filled = true)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("PAUSED", style = GameType.eyebrow, color = Brand.Accent)
+                    Text("Paused", style = GameType.eyebrow, color = Brand.Accent)
                     Text(gameName, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(system.label, style = MaterialTheme.typography.bodySmall, color = Brand.TextDim)
                 }
@@ -723,7 +724,7 @@ class GameActivity : ComponentActivity() {
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp, vertical = 16.dp),
                 ) {
-                    Text("TOUCH CONTROLS", style = GameType.eyebrow, color = Brand.Accent)
+                    Text("Touch controls", style = GameType.eyebrow, color = Brand.Accent)
                     Text(
                         "Drag the sliders and watch the controls change.",
                         style = MaterialTheme.typography.bodySmall,
@@ -828,7 +829,7 @@ class GameActivity : ComponentActivity() {
             ) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 16.dp)) {
                     Column(Modifier.padding(horizontal = 24.dp)) {
-                        Text("CONTROLLER BUTTONS", style = GameType.eyebrow, color = Brand.Accent)
+                        Text("Controller buttons", style = GameType.eyebrow, color = Brand.Accent)
                         Text(
                             if (waitingFor != null) "Press a button on your controller…"
                             else "Tap a game button, then press the controller button you want for it.",

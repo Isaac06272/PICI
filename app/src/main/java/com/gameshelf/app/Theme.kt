@@ -58,7 +58,7 @@ object GameType {
     )
     val hero = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 28.sp)
     val section = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 17.sp, letterSpacing = 1.4.sp)
-    val eyebrow = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.8.sp)
+    val eyebrow = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 0.4.sp)
     val button = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 1.6.sp)
 }
 
