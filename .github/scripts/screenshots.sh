@@ -16,7 +16,7 @@ adb shell wm user-rotation lock 0 || true
 
 # 1. First launch (no file access yet)
 adb shell am start -n $PKG/.MainActivity
-shot 00-intro 3
+shot 00-intro 5
 shot 01-welcome 8
 
 # Sample library: one real free game (µCity) plus placeholder files with homebrew/freeware names.
@@ -92,7 +92,10 @@ sleep 2
 
 # 12. Library in landscape
 restart
-shot 12-library-landscape 12
+sleep 3
+adb shell settings put system user_rotation 1
+adb shell wm user-rotation lock 1 || true
+shot 12-library-landscape 10
 adb shell settings put system user_rotation 0
 adb shell wm user-rotation lock 0 || true
 
