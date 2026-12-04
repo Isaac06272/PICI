@@ -147,6 +147,9 @@ enum class GameSystem(
         thumbnails = "Cave Story", fromBuildbot = true,
     ),
 
+    // Games installed as Android apps (see AndroidGames). Each opens its own app.
+    ANDROID("Android games", "APP", 0xFF2FA66B, emptySet(), null, thumbnails = null),
+
     // These need a separate emulator app: they're too big to run inside Enji.
     GAMECUBE(
         "GameCube / Wii", "GC", 0xFF6A5ACD, setOf("rvz", "gcm", "wbfs", "wia"), null,

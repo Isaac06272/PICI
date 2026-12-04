@@ -32,24 +32,6 @@ jobs:
         with:
           gradle-version: 8.14.3
 
-      - name: Check online sources (cores, ScummVM files, Steam)
-        continue-on-error: true
-        run: |
-          for u in \
-            https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/scummvm_libretro_android.so.zip \
-            https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/prboom_libretro_android.so.zip \
-            https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/tyrquake_libretro_android.so.zip \
-            https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/nxengine_libretro_android.so.zip \
-            https://buildbot.libretro.com/assets/system/ScummVM.zip \
-            https://cdn.cloudflare.steamstatic.com/steam/apps/367520/library_600x900.jpg \
-            https://cdn.cloudflare.steamstatic.com/steam/apps/367520/header.jpg; do
-            curl -sSL -o /tmp/x -w "%{http_code} %{size_download} $u\n" "$u" || true
-          done
-          unzip -l /tmp/x >/dev/null 2>&1 || true
-          curl -sSL -o /tmp/z.zip https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/prboom_libretro_android.so.zip && unzip -l /tmp/z.zip || true
-          curl -sSL -o /tmp/s.zip https://buildbot.libretro.com/assets/system/ScummVM.zip && unzip -l /tmp/s.zip | head -8 || true
-          curl -sS "https://store.steampowered.com/api/storesearch/?term=hollow%20knight&l=english&cc=US" | head -c 500; echo
-
       - name: Unit tests
         run: gradle :app:testDebugUnitTest --stacktrace
 

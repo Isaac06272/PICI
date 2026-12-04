@@ -204,7 +204,10 @@ fun LibraryScreen(hasAccess: Boolean, onRequestAccess: () -> Unit, demo: String?
         val path = folder
         if (hasAccess && path != null) {
             scanning = true
-            games = withContext(Dispatchers.IO) { GameScanner.scan(File(path)) }
+            games = withContext(Dispatchers.IO) {
+                val apps = if (prefs.showAndroidGames) runCatching { AndroidGames.list(ctx) }.getOrDefault(emptyList()) else emptyList()
+                (GameScanner.scan(File(path)) + apps).sortedBy { it.name.lowercase() }
+            }
             scanning = false
             if (demo != null && !demoShown && games.isNotEmpty()) {
                 demoShown = true
@@ -229,6 +232,13 @@ fun LibraryScreen(hasAccess: Boolean, onRequestAccess: () -> Unit, demo: String?
     }
 
     fun play(game: Game) {
+        if (game.system == GameSystem.ANDROID) {
+            sheet = null
+            prefs.markPlayed(game.id)
+            Sfx.play(Sfx.Sound.LAUNCH)
+            AndroidGames.launch(ctx, game)?.let { msg -> scope.launch { snackbar.showSnackbar(msg) } }
+            return
+        }
         val pkg = Launcher.resolve(ctx, prefs, game.system)
         if (pkg == null) {
             sheet = Sheet.Picker(game.system, game)
@@ -469,9 +479,12 @@ fun LibraryScreen(hasAccess: Boolean, onRequestAccess: () -> Unit, demo: String?
     when (val s = sheet) {
         is Sheet.GameDetails -> GameSheet(
             game = s.game,
-            emulator = remember(s, version) { Launcher.label(ctx, Launcher.resolve(ctx, prefs, s.game.system)) },
+            emulator = remember(s, version) {
+                if (s.game.system == GameSystem.ANDROID) "Its own app"
+                else Launcher.label(ctx, Launcher.resolve(ctx, prefs, s.game.system))
+            },
             onPlay = { play(s.game) },
-            onChangeEmulator = { sheet = Sheet.Picker(s.game.system, null) },
+            onChangeEmulator = { if (s.game.system != GameSystem.ANDROID) sheet = Sheet.Picker(s.game.system, null) },
             onDismiss = { sheet = null },
         )
         is Sheet.Picker -> EmulatorPicker(
@@ -1114,6 +1127,11 @@ private fun SettingsSheet(
             waves = it
             prefs.animatedBackground = it
             Look.animatedBackground = it
+        }
+        var androidGames by remember { mutableStateOf(prefs.showAndroidGames) }
+        ToggleSetting("Android games on the shelf", "Games installed on this phone, like Stardew Valley or GTA, and PC engine ports. Shows after the next rescan.", androidGames) {
+            androidGames = it
+            prefs.showAndroidGames = it
         }
 
         Spacer(Modifier.height(20.dp))

@@ -108,8 +108,9 @@ object Covers {
 
     // ---------- libretro box art ----------
 
-    private suspend fun remote(ctx: Context, game: Game): String? {
+    private suspend fun remote(ctx: Context, game: Game): Any? {
         if (game.system == GameSystem.PC) return steam(game.name)
+        if (game.system == GameSystem.ANDROID) return runCatching { steam(game.name) }.getOrNull() ?: AndroidGames.icon(ctx, game)
         val folder = game.system.thumbnails ?: return null
         if (game.file.extension.equals("desktop", true)) return null
         val index = index(ctx, folder)

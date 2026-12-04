@@ -111,6 +111,10 @@ class Prefs(ctx: Context) {
         }.toMap()
         set(value) = sp.edit().putString("button_map", value.entries.joinToString(";") { "${it.key}=${it.value}" }).apply()
 
+    var showAndroidGames: Boolean
+        get() = sp.getBoolean("show_android_games", true)
+        set(value) = sp.edit().putBoolean("show_android_games", value).apply()
+
     var showControls: Boolean
         get() = sp.getBoolean("show_controls", true)
         set(value) = sp.edit().putBoolean("show_controls", value).apply()

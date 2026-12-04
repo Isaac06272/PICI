@@ -54,6 +54,7 @@ val GameSystem.icon: IconKind
         GameSystem.DOS, GameSystem.SCUMMVM -> IconKind.FLOPPY
         GameSystem.DOOM, GameSystem.QUAKE -> IconKind.MONITOR
         GameSystem.CAVESTORY -> IconKind.PAD
+        GameSystem.ANDROID -> IconKind.PORTABLE
     }
 
 @Composable
