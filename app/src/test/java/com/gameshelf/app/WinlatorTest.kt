@@ -84,3 +84,47 @@ class ScannerTest {
         assertEquals("Super Tilt Bro", GameScanner.cleanName("Super_Tilt_Bro"))
     }
 }
+
+class BoxArtMatcherTest {
+
+    private val index = BoxArtMatcher.Index(
+        listOf(
+            "Legend of Zelda, The - The Minish Cap (Europe) (En,Fr,De,Es,It)",
+            "Legend of Zelda, The - The Minish Cap (USA)",
+            "Legend of Zelda, The - The Minish Cap (USA) (Demo) (Kiosk)",
+            "Legend of Zelda, The - A Link to the Past _ Four Swords (USA)",
+            "Pokemon - Emerald Version (USA, Europe)",
+            "Pokemon - Emerald Version (USA, Europe) (Alternate)",
+            "Pokemon - FireRed Version (USA)",
+            "Pokemon - Ruby Version (USA)",
+            "Mario _ Luigi - Superstar Saga (USA)",
+            "Mario Kart - Super Circuit (USA)",
+            "Metroid Fusion (USA)",
+        )
+    )
+
+    private fun match(q: String) = BoxArtMatcher.best(listOf(q), index)
+
+    @Test
+    fun exactNoIntroNameIsUsedAsIs() {
+        assertEquals("Metroid Fusion (USA)", match("Metroid Fusion (USA)"))
+    }
+
+    @Test
+    fun findsCoversForEverydayFileNames() {
+        assertEquals("Pokemon - Emerald Version (USA, Europe)", match("Pokemon Emerald"))
+        assertEquals("Pokemon - FireRed Version (USA)", match("Pokemon Fire Red"))
+        assertEquals("Pokemon - Ruby Version (USA)", match("pokemon_ruby"))
+        assertEquals("Legend of Zelda, The - The Minish Cap (USA)", match("Zelda Minish Cap"))
+        assertEquals("Legend of Zelda, The - The Minish Cap (USA)", match("The Legend of Zelda - The Minish Cap"))
+        assertEquals("Mario _ Luigi - Superstar Saga (USA)", match("Mario & Luigi Superstar Saga"))
+        assertEquals("Mario Kart - Super Circuit (USA)", match("mario kart super circuit"))
+    }
+
+    @Test
+    fun noCoverRatherThanAWrongOne() {
+        assertNull(match("Anguna"))
+        assertNull(match("Varooom 3D"))
+        assertNull(match("Mario"))
+    }
+}

@@ -3,6 +3,7 @@ package com.gameshelf.app
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -15,6 +16,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -67,7 +69,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -235,6 +239,8 @@ fun LibraryScreen(hasAccess: Boolean, onRequestAccess: () -> Unit, demo: String?
         Launcher.launch(ctx, game, pkg)?.let { msg -> scope.launch { snackbar.showSnackbar(msg) } }
     }
 
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val layoutDir = LocalLayoutDirection.current
     val current = folder
     val systems = remember(games) { games.map { it.system }.distinct().sortedBy { it.ordinal } }
     val systemsNow by rememberUpdatedState(systems)
@@ -273,6 +279,8 @@ fun LibraryScreen(hasAccess: Boolean, onRequestAccess: () -> Unit, demo: String?
     GlowBackground(tint = filter?.let { systemColor(it) } ?: Brand.Accent, modifier = Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = Color.Transparent,
+            // Keeps content clear of side navigation bars and camera cut-outs in landscape.
+            contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(snackbar) },
         ) { padding ->
             when {
@@ -316,10 +324,10 @@ fun LibraryScreen(hasAccess: Boolean, onRequestAccess: () -> Unit, demo: String?
                     }
 
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(108.dp),
+                        columns = GridCells.Adaptive(if (landscape) 118.dp else 108.dp),
                         contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
+                            start = padding.calculateStartPadding(layoutDir) + if (landscape) 24.dp else 16.dp,
+                            end = padding.calculateEndPadding(layoutDir) + if (landscape) 24.dp else 16.dp,
                             top = padding.calculateTopPadding() + 8.dp,
                             bottom = padding.calculateBottomPadding() + if (InputMode.controller) 76.dp else 28.dp,
                         ),
@@ -331,16 +339,22 @@ fun LibraryScreen(hasAccess: Boolean, onRequestAccess: () -> Unit, demo: String?
                             .onFocusChanged { gridHasFocus = it.hasFocus },
                     ) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
+                            // Landscape: the search box sits in the header row to save height.
                             Header(
                                 count = games.size,
                                 systems = systems.size,
                                 scanning = scanning,
                                 onRefresh = { scanCount++ },
                                 onSettings = { sheet = Sheet.SettingsSheet },
+                                middle = if (landscape) {
+                                    { Box(Modifier.widthIn(max = 420.dp)) { SearchBox(query) { query = it } } }
+                                } else null,
                             )
                         }
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            SearchBox(query) { query = it }
+                        if (!landscape) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                SearchBox(query) { query = it }
+                            }
                         }
                         if (heroShown) {
                             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -356,6 +370,7 @@ fun LibraryScreen(hasAccess: Boolean, onRequestAccess: () -> Unit, demo: String?
                                 Box(Modifier.padding(top = 6.dp, bottom = 4.dp)) {
                                     HeroCard(
                                         g, eyebrow, sub,
+                                        height = if (landscape) 172.dp else 212.dp,
                                         onPlay = { play(g) },
                                         onDetails = { sheet = Sheet.GameDetails(g) },
                                         modifier = Modifier.focusRequester(startFocus),
@@ -506,12 +521,19 @@ private fun playedAgo(time: Long): String {
 // ---------- Library pieces ----------
 
 @Composable
-private fun Header(count: Int, systems: Int, scanning: Boolean, onRefresh: () -> Unit, onSettings: () -> Unit) {
+private fun Header(
+    count: Int,
+    systems: Int,
+    scanning: Boolean,
+    onRefresh: () -> Unit,
+    onSettings: () -> Unit,
+    middle: (@Composable () -> Unit)? = null,
+) {
     Column(Modifier.padding(top = 10.dp, bottom = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppLogo(Modifier.size(44.dp))
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
+            Column(if (middle != null) Modifier else Modifier.weight(1f)) {
                 Text("GAME SHELF", style = GameType.logo, color = Brand.Text)
                 Text(
                     when {
@@ -522,6 +544,11 @@ private fun Header(count: Int, systems: Int, scanning: Boolean, onRefresh: () ->
                     style = GameType.eyebrow,
                     color = Brand.TextDim,
                 )
+            }
+            if (middle != null) {
+                Spacer(Modifier.width(20.dp))
+                Box(Modifier.weight(1f)) { middle() }
+                Spacer(Modifier.width(16.dp))
             }
             RoundIconButton(onRefresh) { Icon(Icons.Filled.Refresh, "Rescan") }
             Spacer(Modifier.width(8.dp))
@@ -624,38 +651,55 @@ private fun Onboarding(
     primary: Pair<String, () -> Unit>,
     secondary: Pair<String, () -> Unit>? = null,
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(padding)
-            .padding(32.dp),
-    ) {
-        AppLogo(
-            Modifier
-                .size(104.dp)
-                .shadow(28.dp, RoundedCornerShape(28), ambientColor = Brand.AccentHot, spotColor = Brand.AccentHot)
-        )
-        Spacer(Modifier.height(16.dp))
-        Text("GAME SHELF", style = GameType.logo.copy(fontSize = 30.sp), color = Brand.Text)
-        Spacer(Modifier.height(28.dp))
-        ConsoleParade()
-        Spacer(Modifier.height(36.dp))
-        Text(title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(12.dp))
-        Text(text, style = MaterialTheme.typography.bodyLarge, color = Brand.TextDim, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(36.dp))
-        GradientButton(
-            primary.first,
-            primary.second,
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 360.dp),
-        )
-        if (secondary != null) {
-            Spacer(Modifier.height(8.dp))
-            TextButton(onClick = secondary.second) { Text(secondary.first) }
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val brand: @Composable () -> Unit = {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            AppLogo(
+                Modifier
+                    .size(if (landscape) 88.dp else 104.dp)
+                    .shadow(28.dp, RoundedCornerShape(28), ambientColor = Brand.AccentHot, spotColor = Brand.AccentHot)
+            )
+            Spacer(Modifier.height(16.dp))
+            Text("GAME SHELF", style = GameType.logo.copy(fontSize = 30.sp), color = Brand.Text)
+            Spacer(Modifier.height(if (landscape) 20.dp else 28.dp))
+            ConsoleParade()
+        }
+    }
+    val message: @Composable () -> Unit = {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(12.dp))
+            Text(text, style = MaterialTheme.typography.bodyLarge, color = Brand.TextDim, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(if (landscape) 24.dp else 36.dp))
+            GradientButton(
+                primary.first,
+                primary.second,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 360.dp),
+            )
+            if (secondary != null) {
+                Spacer(Modifier.height(8.dp))
+                TextButton(onClick = secondary.second) { Text(secondary.first) }
+            }
+        }
+    }
+    val base = Modifier
+        .fillMaxSize()
+        .padding(padding)
+        .verticalScroll(rememberScrollState())
+        .padding(horizontal = 32.dp, vertical = 24.dp)
+    if (landscape) {
+        Row(base, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(48.dp)) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { brand() }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { message() }
+        }
+    } else {
+        Column(base, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Spacer(Modifier.height(24.dp))
+            brand()
+            Spacer(Modifier.height(36.dp))
+            message()
         }
     }
 }
@@ -798,6 +842,23 @@ private fun GameSheet(game: Game, emulator: String, onPlay: () -> Unit, onChange
         )
         Spacer(Modifier.height(16.dp))
         InfoRow("Emulator", emulator, onClick = onChangeEmulator)
+        val ctx = LocalContext.current
+        val scope = rememberCoroutineScope()
+        var custom by remember(game.id) { mutableStateOf(Covers.hasCustom(ctx, game)) }
+        val pickCover = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) scope.launch { if (Covers.setCustom(ctx, game, uri)) custom = true }
+        }
+        InfoRow("Cover", if (custom) "Your picture · tap to change" else "Automatic · tap to choose your own", onClick = {
+            pickCover.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        })
+        if (custom) {
+            InfoRow("", "Use the automatic cover again", onClick = {
+                scope.launch {
+                    Covers.clearCustom(ctx, game)
+                    custom = false
+                }
+            })
+        }
         InfoRow("File", game.file.name)
         InfoRow("Location", game.file.parent ?: "")
     }

@@ -77,6 +77,35 @@ class Prefs(ctx: Context) {
         get() = sp.getInt("winlator_container", 1)
         set(value) = sp.edit().putInt("winlator_container", value).apply()
 
+    // Touch controls layout (Pause menu > Customize touch controls).
+    var padScale: Float
+        get() = sp.getFloat("pad_scale", 1f)
+        set(value) = sp.edit().putFloat("pad_scale", value).apply()
+
+    var padOpacity: Float
+        get() = sp.getFloat("pad_opacity", 1f)
+        set(value) = sp.edit().putFloat("pad_opacity", value).apply()
+
+    /** How far the controls are raised from the bottom edge, in dp. */
+    var padLift: Float
+        get() = sp.getFloat("pad_lift", 0f)
+        set(value) = sp.edit().putFloat("pad_lift", value).apply()
+
+    /** Gap between the controls and the sides of the screen, in dp. */
+    var padInset: Float
+        get() = sp.getFloat("pad_inset", 12f)
+        set(value) = sp.edit().putFloat("pad_inset", value).apply()
+
+    /** Controller remapping: physical key code -> the button it acts as. */
+    var buttonMap: Map<Int, Int>
+        get() = sp.getString("button_map", "")!!.split(';').mapNotNull { pair ->
+            val (a, b) = pair.split('=').takeIf { it.size == 2 } ?: return@mapNotNull null
+            val k = a.toIntOrNull() ?: return@mapNotNull null
+            val v = b.toIntOrNull() ?: return@mapNotNull null
+            k to v
+        }.toMap()
+        set(value) = sp.edit().putString("button_map", value.entries.joinToString(";") { "${it.key}=${it.value}" }).apply()
+
     var showControls: Boolean
         get() = sp.getBoolean("show_controls", true)
         set(value) = sp.edit().putBoolean("show_controls", value).apply()

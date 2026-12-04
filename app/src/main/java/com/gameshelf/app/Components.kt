@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -227,7 +228,10 @@ private fun lighter(c: Color) = Color(
 @Composable
 fun GameCover(game: Game, modifier: Modifier = Modifier, corner: Dp = 14.dp) {
     val c = systemColor(game.system)
-    var loaded by remember(game.id) { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    LaunchedEffect(game.id) { Covers.resolve(ctx, game) }
+    val art = Covers.model(game)
+    var loaded by remember(game.id, art) { mutableStateOf(false) }
     val shape = RoundedCornerShape(corner)
     BoxWithConstraints(
         modifier = modifier
@@ -283,7 +287,7 @@ fun GameCover(game: Game, modifier: Modifier = Modifier, corner: Dp = 14.dp) {
                     .padding(w * 0.08f),
             )
         }
-        game.boxArtUrl?.let { url ->
+        art?.let { url ->
             if (loaded) {
                 // Blurred copy fills the bars around art that isn't the same shape as the card.
                 AsyncImage(
@@ -426,6 +430,7 @@ fun HeroCard(
     onPlay: () -> Unit,
     onDetails: () -> Unit,
     modifier: Modifier = Modifier,
+    height: Dp = 212.dp,
 ) {
     val c = systemColor(game.system)
     val shape = RoundedCornerShape(26.dp)
@@ -433,13 +438,13 @@ fun HeroCard(
         modifier
             .pressable(onPlay, onDetails, corner = 26.dp, clickSound = false)
             .fillMaxWidth()
-            .height(212.dp)
+            .height(height)
             .shadow(18.dp, shape, spotColor = c, ambientColor = c)
             .clip(shape)
             .background(Brush.linearGradient(listOf(lighter(c), deep(c)), start = Offset.Zero, end = Offset.Infinite))
             .drawBehind { drawStripes() },
     ) {
-        game.boxArtUrl?.let {
+        Covers.model(game)?.let {
             AsyncImage(
                 model = it,
                 contentDescription = null,

@@ -2,7 +2,6 @@ package com.gameshelf.app
 
 import java.io.File
 import java.io.RandomAccessFile
-import java.net.URLEncoder
 
 data class Game(
     val file: File,
@@ -11,15 +10,6 @@ data class Game(
     val detail: String,
 ) {
     val id: String get() = file.path
-
-    /** Box art from the libretro thumbnail server, matched by No-Intro file name. */
-    val boxArtUrl: String?
-        get() {
-            val folder = system.thumbnails ?: return null
-            val base = file.nameWithoutExtension.replace(Regex("[&*/:`<>?\\\\|\"]"), "_")
-            fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
-            return "https://thumbnails.libretro.com/${enc(folder)}/Named_Boxarts/${enc(base)}.png"
-        }
 }
 
 /** Walks the games folder and recognises game files by extension (and folder name for .zip files). */

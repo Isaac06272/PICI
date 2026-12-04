@@ -20,6 +20,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -49,6 +51,7 @@ import com.swordfish.libretrodroid.ViewportAlignment
 import com.swordfish.radialgamepad.library.RadialGamePad
 import com.swordfish.radialgamepad.library.event.Event
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
@@ -73,6 +76,8 @@ class GameActivity : ComponentActivity() {
         data class Error(val message: String) : Screen
         data object Playing : Screen
         data object Menu : Screen
+        data object Controls : Screen   // touch controls editor
+        data object Buttons : Screen    // controller button mapping
     }
 
     private lateinit var system: GameSystem
@@ -83,7 +88,12 @@ class GameActivity : ComponentActivity() {
     private lateinit var overlay: ComposeView
 
     private var retroView: GLRetroView? = null
-    private var padsRow: View? = null
+    private var padsRow: LinearLayout? = null
+    private var padsJob: Job? = null
+    private var buttonMap by mutableStateOf<Map<Int, Int>>(emptyMap())
+    /** Game button waiting for a controller press (Controller buttons screen). */
+    private var waitingFor by mutableStateOf<Int?>(null)
+    private var swallowUp = -1
     private var started = false
     private var reopenMenu = false
 
@@ -115,6 +125,7 @@ class GameActivity : ComponentActivity() {
         prefs.markPlayed(gameFile.path)
         controlsVisible = prefs.showControls && !gamepadConnected()
         hasManualState = stateFile("manual").exists()
+        buttonMap = prefs.buttonMap
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -131,6 +142,11 @@ class GameActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this) {
             when (screen) {
                 Screen.Menu -> resumeFromMenu()
+                Screen.Controls, Screen.Buttons -> {
+                    waitingFor = null
+                    Sfx.play(Sfx.Sound.BACK)
+                    show(Screen.Menu)
+                }
                 Screen.Playing -> openMenu()
                 else -> finish()
             }
@@ -144,6 +160,8 @@ class GameActivity : ComponentActivity() {
     private fun show(s: Screen) {
         screen = s
         overlay.visibility = if (s == Screen.Playing) View.GONE else View.VISIBLE
+        // The editor always shows the controls, so you can see what you change.
+        padsRow?.visibility = if (controlsVisible || s == Screen.Controls) View.VISIBLE else View.GONE
     }
 
     private suspend fun prepareAndStart() {
@@ -255,7 +273,8 @@ class GameActivity : ComponentActivity() {
     // ---------- Controls ----------
 
     private fun addPads(portrait: Boolean) {
-        val dm = resources.displayMetrics
+        padsJob?.cancel()
+        padsRow?.let { root.removeView(it) }
         val left = RadialGamePad(Pads.left(system.pad), 6f, this).apply { gravityX = -1f; gravityY = 1f }
         val right = RadialGamePad(Pads.right(system.pad), 6f, this).apply { gravityX = 1f; gravityY = 1f }
         // Pads must never take keyboard focus, or Android draws a grey focus box behind them.
@@ -264,21 +283,18 @@ class GameActivity : ComponentActivity() {
             it.isFocusableInTouchMode = false
             if (android.os.Build.VERSION.SDK_INT >= 26) it.defaultFocusHighlightEnabled = false
         }
-        val height = ((if (portrait) dm.widthPixels else dm.heightPixels) * 0.6f).toInt()
-
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(left, LinearLayout.LayoutParams(0, height, 1f))
-            if (!portrait) addView(Space(context), LinearLayout.LayoutParams(0, height, 1.4f))
-            addView(right, LinearLayout.LayoutParams(0, height, 1f))
-            val pad = (12 * dm.density).toInt()
-            setPadding(pad, 0, pad, ((if (portrait) 28 else 8) * dm.density).toInt())
+            addView(left, LinearLayout.LayoutParams(0, 0, 1f))
+            if (!portrait) addView(Space(context), LinearLayout.LayoutParams(0, 0, 1.4f))
+            addView(right, LinearLayout.LayoutParams(0, 0, 1f))
             visibility = if (controlsVisible) View.VISIBLE else View.GONE
         }
         root.addView(row, 1, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
         padsRow = row
+        applyPadLayout()
 
-        lifecycleScope.launch {
+        padsJob = lifecycleScope.launch {
             merge(left.events(), right.events()).collect { event ->
                 when (event) {
                     is Event.Button ->
@@ -293,12 +309,29 @@ class GameActivity : ComponentActivity() {
         }
     }
 
+    /** Applies the saved size, opacity and position to the touch controls. */
+    private fun applyPadLayout() {
+        val row = padsRow ?: return
+        val dm = resources.displayMetrics
+        val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        val height = ((if (portrait) dm.widthPixels else dm.heightPixels) * 0.6f * prefs.padScale).toInt()
+        for (i in 0 until row.childCount) {
+            val lp = row.getChildAt(i).layoutParams
+            lp.height = height
+            row.getChildAt(i).layoutParams = lp
+        }
+        val inset = (prefs.padInset * dm.density).toInt()
+        val bottom = (((if (portrait) 28 else 8) + prefs.padLift) * dm.density).toInt()
+        row.setPadding(inset, 0, inset, bottom)
+        row.alpha = prefs.padOpacity
+        row.requestLayout()
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val view = retroView ?: return
         val portrait = newConfig.orientation == Configuration.ORIENTATION_PORTRAIT
         view.viewportAlignment = if (portrait) ViewportAlignment.TOP else ViewportAlignment.CENTER
-        padsRow?.let { root.removeView(it) }
         addPads(portrait)
     }
 
@@ -312,12 +345,26 @@ class GameActivity : ComponentActivity() {
             event.source and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Controller buttons screen: the next button pressed is assigned.
+        if (event.keyCode == swallowUp && event.action == KeyEvent.ACTION_UP) {
+            swallowUp = -1
+            return true
+        }
+        val target = waitingFor
+        if (target != null && isGamepad(event) && event.keyCode != KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                assignButton(target, event.keyCode)
+                swallowUp = event.keyCode
+            }
+            return true
+        }
         val view = retroView
         if (view != null && screen == Screen.Playing && isGamepad(event) && event.keyCode != KeyEvent.KEYCODE_BACK) {
-            if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE) {
+            val code = buttonMap[event.keyCode] ?: event.keyCode
+            if (code == KeyEvent.KEYCODE_BUTTON_MODE) {
                 if (event.action == KeyEvent.ACTION_UP) openMenu()
             } else {
-                view.sendKeyEvent(event.action, event.keyCode)
+                view.sendKeyEvent(event.action, code)
             }
             return true
         }
@@ -396,6 +443,23 @@ class GameActivity : ComponentActivity() {
         retroView?.reset()
     }
 
+    /** Makes controller key [physical] act as game button [button]. */
+    private fun assignButton(button: Int, physical: Int) {
+        val m = buttonMap.toMutableMap()
+        m.entries.removeAll { it.value == button }
+        if (physical == button) m.remove(physical) else m[physical] = button
+        // The key's old job is now free; if [button]'s own key isn't mapped elsewhere it keeps working as itself.
+        buttonMap = m
+        prefs.buttonMap = m
+        waitingFor = null
+        Sfx.play(Sfx.Sound.SELECT)
+    }
+
+    /** The controller key that currently acts as [button], or null if none does. */
+    private fun keyFor(button: Int): Int? =
+        buttonMap.entries.firstOrNull { it.value == button }?.key
+            ?: button.takeIf { it !in buttonMap }
+
     private fun applyFastForward(on: Boolean) {
         fastForward = on
         LibretroDroid.setFrameSpeed(if (on) 2 else 1)
@@ -439,6 +503,8 @@ class GameActivity : ComponentActivity() {
             is Screen.Loading -> StatusScreen(s.text, s.progress, null)
             is Screen.Error -> StatusScreen(null, null, s.message)
             Screen.Menu -> PauseMenu()
+            Screen.Controls -> ControlsEditor()
+            Screen.Buttons -> ButtonsScreen()
             Screen.Playing -> Unit
         }
     }
@@ -497,69 +563,326 @@ class GameActivity : ComponentActivity() {
         LaunchedEffect(Unit) {
             Gamepad.unhandled.collect { if (it in Gamepad.navKeys) runCatching { resumeFocus.requestFocus() } }
         }
-        Box(
+
+        val header: @Composable () -> Unit = {
+            Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                SystemBadge(system, 48.dp, filled = true)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("PAUSED", style = GameType.eyebrow, color = Brand.Accent)
+                    Text(gameName, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(system.label, style = MaterialTheme.typography.bodySmall, color = Brand.TextDim)
+                }
+            }
+        }
+        val actions: @Composable ColumnScope.() -> Unit = {
+            GradientButton(
+                "Resume",
+                { resumeFromMenu() },
+                modifier = Modifier
+                    .padding(horizontal = 20.dp)
+                    .focusRequester(resumeFocus)
+                    .fillMaxWidth(),
+                clickSound = false,
+            )
+            Spacer(Modifier.height(10.dp))
+            if (system.supportsStates) {
+                Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MenuTile("Save state", Modifier.weight(1f)) { saveState() }
+                    MenuTile("Load state", Modifier.weight(1f), enabled = hasManualState) { loadState() }
+                }
+            }
+        }
+        val options: @Composable ColumnScope.() -> Unit = {
+            ToggleRow("Fast-forward", "Run the game at double speed", fastForward) { applyFastForward(it) }
+            ToggleRow("Touch controls", "Hide them when using a controller", controlsVisible) { setControls(it) }
+            MenuRow("Customize touch controls", "Size, see-through and position") {
+                Sfx.play(Sfx.Sound.OPEN)
+                show(Screen.Controls)
+            }
+            MenuRow("Controller buttons", "Choose what each button on your controller does") {
+                Sfx.play(Sfx.Sound.OPEN)
+                show(Screen.Buttons)
+            }
+            MenuRow("Restart game", "Start again from the beginning") { restart() }
+        }
+        val exit: @Composable () -> Unit = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .fillMaxWidth()
+                    .menuClick({ finish() })
+                    .padding(horizontal = 12.dp, vertical = 14.dp),
+            ) {
+                Icon(Icons.Filled.Close, contentDescription = null, tint = Brand.Danger, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("Exit game", style = MaterialTheme.typography.titleSmall, color = Brand.Danger)
+                    Text("Your progress is saved automatically", style = MaterialTheme.typography.bodySmall, color = Brand.TextDim)
+                }
+            }
+        }
+
+        BoxWithConstraints(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.72f)),
+                .background(Color.Black.copy(alpha = 0.72f))
+                .safeDrawingPadding(),
             contentAlignment = Alignment.Center,
         ) {
+            // Landscape phones are short: lay the menu out in two columns so it all fits.
+            val wide = maxWidth > maxHeight && maxHeight < 600.dp
             Surface(
                 shape = RoundedCornerShape(28.dp),
                 color = Brand.Surface,
                 tonalElevation = 0.dp,
                 border = BorderStroke(1.dp, Brand.Outline),
                 modifier = Modifier
-                    .padding(24.dp)
-                    .widthIn(max = 380.dp)
+                    .padding(if (wide) 12.dp else 20.dp)
+                    .widthIn(max = if (wide) 780.dp else 400.dp)
+                    .heightIn(max = maxHeight - 24.dp)
                     .fillMaxWidth(),
             ) {
-                Column(Modifier.padding(vertical = 20.dp)) {
-                    Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                        SystemBadge(system, 48.dp, filled = true)
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("PAUSED", style = GameType.eyebrow, color = Brand.Accent)
-                            Text(gameName, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(system.label, style = MaterialTheme.typography.bodySmall, color = Brand.TextDim)
+                if (wide) {
+                    Row(Modifier.padding(vertical = 16.dp)) {
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            header()
+                            Spacer(Modifier.height(16.dp))
+                            actions()
+                            Spacer(Modifier.height(4.dp))
+                            exit()
                         }
+                        VerticalDivider(color = Brand.Outline)
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .verticalScroll(rememberScrollState()),
+                        ) { options() }
                     }
-                    Spacer(Modifier.height(18.dp))
-                    GradientButton(
-                        "Resume",
-                        { resumeFromMenu() },
-                        modifier = Modifier
-                            .padding(horizontal = 20.dp)
-                            .focusRequester(resumeFocus)
-                            .fillMaxWidth(),
-                        clickSound = false,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    if (system.supportsStates) {
-                        Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            MenuTile("Save state", Modifier.weight(1f)) { saveState() }
-                            MenuTile("Load state", Modifier.weight(1f), enabled = hasManualState) { loadState() }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                    }
-                    HorizontalDivider(color = Brand.Outline, modifier = Modifier.padding(vertical = 6.dp))
-                    ToggleRow("Fast-forward", "Run the game at double speed", fastForward) { applyFastForward(it) }
-                    ToggleRow("Touch controls", "Hide them when using a controller", controlsVisible) { setControls(it) }
-                    MenuRow("Restart game", "Start again from the beginning") { restart() }
-                    HorizontalDivider(color = Brand.Outline, modifier = Modifier.padding(vertical = 6.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .padding(horizontal = 12.dp)
-                            .fillMaxWidth()
-                            .menuClick({ finish() })
-                            .padding(horizontal = 12.dp, vertical = 14.dp),
+                } else {
+                    Column(
+                        Modifier
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = 20.dp),
                     ) {
-                        Icon(Icons.Filled.Close, contentDescription = null, tint = Brand.Danger, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text("Exit game", style = MaterialTheme.typography.titleSmall, color = Brand.Danger)
-                            Text("Your progress is saved automatically", style = MaterialTheme.typography.bodySmall, color = Brand.TextDim)
+                        header()
+                        Spacer(Modifier.height(18.dp))
+                        actions()
+                        Spacer(Modifier.height(10.dp))
+                        HorizontalDivider(color = Brand.Outline, modifier = Modifier.padding(vertical = 6.dp))
+                        options()
+                        HorizontalDivider(color = Brand.Outline, modifier = Modifier.padding(vertical = 6.dp))
+                        exit()
+                    }
+                }
+            }
+        }
+    }
+
+    /** Live editor for the touch controls: the game stays paused, the controls update as you drag. */
+    @Composable
+    private fun ControlsEditor() {
+        var scale by remember { mutableFloatStateOf(prefs.padScale) }
+        var opacity by remember { mutableFloatStateOf(prefs.padOpacity) }
+        var lift by remember { mutableFloatStateOf(prefs.padLift) }
+        var inset by remember { mutableFloatStateOf(prefs.padInset) }
+        fun save() {
+            prefs.padScale = scale
+            prefs.padOpacity = opacity
+            prefs.padLift = lift
+            prefs.padInset = inset
+            applyPadLayout()
+        }
+        val doneFocus = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            delay(50)
+            if (InputMode.controller) runCatching { doneFocus.requestFocus() }
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(12.dp),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = Brand.Surface.copy(alpha = 0.96f),
+                border = BorderStroke(1.dp, Brand.Outline),
+                modifier = Modifier
+                    .widthIn(max = 460.dp)
+                    .fillMaxWidth(),
+            ) {
+                Column(
+                    Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                ) {
+                    Text("TOUCH CONTROLS", style = GameType.eyebrow, color = Brand.Accent)
+                    Text(
+                        "Drag the sliders and watch the controls change.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Brand.TextDim,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SliderRow("Size", "${(scale * 100).toInt()}%", scale, 0.6f..1.5f) { scale = it; save() }
+                    SliderRow("See-through", "${(opacity * 100).toInt()}%", opacity, 0.2f..1f) { opacity = it; save() }
+                    SliderRow("Height", "${lift.toInt()} dp", lift, 0f..200f) { lift = it; save() }
+                    SliderRow("Distance from edges", "${inset.toInt()} dp", inset, 0f..96f) { inset = it; save() }
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MenuTile("Reset", Modifier.weight(1f)) {
+                            scale = 1f; opacity = 1f; lift = 0f; inset = 12f
+                            save()
                         }
+                        GradientButton(
+                            "Done",
+                            {
+                                Sfx.play(Sfx.Sound.BACK)
+                                show(Screen.Menu)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(doneFocus),
+                            compact = true,
+                            clickSound = false,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun SliderRow(label: String, value: String, current: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
+        Column(Modifier.padding(vertical = 2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Text(value, style = MaterialTheme.typography.labelLarge, color = Brand.Accent)
+            }
+            Slider(
+                value = current,
+                onValueChange = onChange,
+                valueRange = range,
+                colors = SliderDefaults.colors(
+                    thumbColor = Brand.Accent,
+                    activeTrackColor = Brand.Accent,
+                    inactiveTrackColor = Brand.SurfaceHighest,
+                ),
+            )
+        }
+    }
+
+    private val mappable = listOf(
+        KeyEvent.KEYCODE_BUTTON_A to "A",
+        KeyEvent.KEYCODE_BUTTON_B to "B",
+        KeyEvent.KEYCODE_BUTTON_X to "X",
+        KeyEvent.KEYCODE_BUTTON_Y to "Y",
+        KeyEvent.KEYCODE_BUTTON_L1 to "L",
+        KeyEvent.KEYCODE_BUTTON_R1 to "R",
+        KeyEvent.KEYCODE_BUTTON_L2 to "L2",
+        KeyEvent.KEYCODE_BUTTON_R2 to "R2",
+        KeyEvent.KEYCODE_BUTTON_SELECT to "Select",
+        KeyEvent.KEYCODE_BUTTON_START to "Start",
+        KeyEvent.KEYCODE_BUTTON_THUMBL to "L3 (left stick press)",
+        KeyEvent.KEYCODE_BUTTON_THUMBR to "R3 (right stick press)",
+        KeyEvent.KEYCODE_BUTTON_MODE to "Pause menu",
+    )
+
+    private fun keyName(code: Int): String =
+        KeyEvent.keyCodeToString(code)
+            .removePrefix("KEYCODE_")
+            .removePrefix("BUTTON_")
+            .replace("DPAD_", "D-pad ")
+            .replace('_', ' ')
+            .let { if (it.length <= 3) it else it.lowercase().replaceFirstChar { c -> c.uppercase() } }
+
+    /** Controller remapping: tap a game button, then press the controller button you want for it. */
+    @Composable
+    private fun ButtonsScreen() {
+        val firstFocus = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            delay(50)
+            if (InputMode.controller) runCatching { firstFocus.requestFocus() }
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.72f))
+                .safeDrawingPadding()
+                .padding(12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = Brand.Surface,
+                border = BorderStroke(1.dp, Brand.Outline),
+                modifier = Modifier
+                    .widthIn(max = 480.dp)
+                    .fillMaxWidth(),
+            ) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 16.dp)) {
+                    Column(Modifier.padding(horizontal = 24.dp)) {
+                        Text("CONTROLLER BUTTONS", style = GameType.eyebrow, color = Brand.Accent)
+                        Text(
+                            if (waitingFor != null) "Press a button on your controller…"
+                            else "Tap a game button, then press the controller button you want for it.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (waitingFor != null) Brand.Accent else Brand.TextDim,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    mappable.forEachIndexed { i, (button, label) ->
+                        val waiting = waitingFor == button
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .padding(horizontal = 12.dp)
+                                .fillMaxWidth()
+                                .then(if (i == 0) Modifier.focusRequester(firstFocus) else Modifier)
+                                .menuClick({ waitingFor = if (waiting) null else button })
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                            val key = keyFor(button)
+                            Text(
+                                when {
+                                    waiting -> "Press a button…"
+                                    key == null -> "Not set"
+                                    else -> keyName(key)
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (waiting) Brand.Accent else Brand.TextDim,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (waiting) Brand.Accent.copy(alpha = 0.15f) else Brand.SurfaceHigh)
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MenuTile("Reset all", Modifier.weight(1f)) {
+                            buttonMap = emptyMap()
+                            prefs.buttonMap = emptyMap()
+                            waitingFor = null
+                        }
+                        GradientButton(
+                            "Done",
+                            {
+                                waitingFor = null
+                                Sfx.play(Sfx.Sound.BACK)
+                                show(Screen.Menu)
+                            },
+                            modifier = Modifier.weight(1f),
+                            compact = true,
+                            clickSound = false,
+                        )
                     }
                 }
             }

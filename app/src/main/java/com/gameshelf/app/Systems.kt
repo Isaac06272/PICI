@@ -123,7 +123,10 @@ enum class GameSystem(
     ),
     ARCADE("Arcade", "ARC", 0xFFE0A030, emptySet(), "fbneo", PadLayout.ARCADE),
     // DOS programs (.exe/.com) are told apart from Windows ones by GameScanner and run in DOSBox Pure.
-    DOS("DOS (PC classics)", "DOS", 0xFF3F8F6A, setOf("dosz", "com"), "dosbox_pure", PadLayout.FULL, supportsStates = false),
+    DOS(
+        "DOS (PC classics)", "DOS", 0xFF3F8F6A, setOf("dosz", "com"), "dosbox_pure", PadLayout.FULL,
+        supportsStates = false, thumbnails = "DOS",
+    ),
 
     // These need a separate emulator app: they're too big to run inside Game Shelf.
     GAMECUBE(
