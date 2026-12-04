@@ -1,5 +1,6 @@
 package com.gameshelf.app
 
+import android.app.ActivityOptions
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -67,7 +68,8 @@ object Launcher {
                 Intent(ctx, GameActivity::class.java)
                     .putExtra(GameActivity.EXTRA_PATH, game.file.absolutePath)
                     .putExtra(GameActivity.EXTRA_SYSTEM, game.system.name)
-                    .putExtra(GameActivity.EXTRA_NAME, game.name)
+                    .putExtra(GameActivity.EXTRA_NAME, game.name),
+                ActivityOptions.makeCustomAnimation(ctx, R.anim.game_enter, R.anim.library_exit).toBundle(),
             )
             return null
         }

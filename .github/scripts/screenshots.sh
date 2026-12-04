@@ -15,7 +15,8 @@ adb shell settings put system user_rotation 0
 
 # 1. First launch (no file access yet)
 adb shell am start -n $PKG/.MainActivity
-shot 01-welcome 6
+shot 00-intro 8
+shot 01-welcome 8
 
 # Sample library: one real free game (µCity) plus placeholder files with homebrew/freeware names.
 mkdir -p lib/GBC lib/GBA lib/NES lib/GB lib/SNES lib/N64 lib/PSP lib/NDS lib/Switch "lib/PC/Cave Story" "lib/DOS/Commander Keen"
@@ -38,17 +39,28 @@ shot 02-library 10
 
 # 3-5. Sheets
 restart --es demo game
-shot 03-game-details 8
+shot 03-game-details 14
 restart --es demo picker
-shot 04-emulator-picker 6
+shot 04-emulator-picker 14
 restart --es demo settings
-shot 05-settings 6
+shot 05-settings 14
 restart --es demo console
-shot 05b-console-filter 8
+shot 05b-console-filter 14
+
+# Controller navigation: move focus with the D-pad, then open a game's details with Y.
+restart
+sleep 16
+adb shell input gamepad keyevent KEYCODE_DPAD_DOWN; sleep 1
+adb shell input gamepad keyevent KEYCODE_DPAD_DOWN; sleep 1
+adb shell input gamepad keyevent KEYCODE_DPAD_DOWN; sleep 1
+adb shell input gamepad keyevent KEYCODE_DPAD_RIGHT
+shot 05c-controller-focus 2
+adb shell input gamepad keyevent KEYCODE_BUTTON_Y
+shot 05d-controller-details 2
 
 # 6-8. Built-in player (portrait)
 restart --es play "$G/GBC/uCity.gbc"
-shot 06-loading 2
+shot 06-loading 7
 sleep 25
 for i in 1 2 3; do adb shell input gamepad keyevent KEYCODE_BUTTON_START; sleep 3; done
 shot 07-in-game 4

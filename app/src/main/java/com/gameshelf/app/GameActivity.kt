@@ -28,6 +28,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
@@ -107,6 +109,9 @@ class GameActivity : ComponentActivity() {
         gameFile = File(path)
         gameName = intent.getStringExtra(EXTRA_NAME) ?: GameScanner.cleanName(gameFile.nameWithoutExtension)
         prefs = Prefs(this)
+        Sfx.init(this)
+        Sfx.enabled = prefs.sounds
+        Look.animatedBackground = prefs.animatedBackground
         prefs.markPlayed(gameFile.path)
         controlsVisible = prefs.showControls && !gamepadConnected()
         hasManualState = stateFile("manual").exists()
@@ -316,7 +321,13 @@ class GameActivity : ComponentActivity() {
             }
             return true
         }
-        return super.dispatchKeyEvent(event)
+        // Menus: A = OK, B = Back (resumes from the pause menu).
+        return Gamepad.dispatch(event, { super.dispatchKeyEvent(it) }, { onBackPressedDispatcher.onBackPressed() })
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        InputMode.controller = false
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
@@ -345,11 +356,13 @@ class GameActivity : ComponentActivity() {
     private fun openMenu() {
         if (!started || screen != Screen.Playing) return
         pauseEmulation()
+        Sfx.play(Sfx.Sound.OPEN)
         show(Screen.Menu)
     }
 
     private fun resumeFromMenu() {
         if (screen != Screen.Menu) return
+        Sfx.play(Sfx.Sound.BACK)
         resumeEmulation()
         show(Screen.Playing)
     }
@@ -476,6 +489,14 @@ class GameActivity : ComponentActivity() {
 
     @Composable
     private fun PauseMenu() {
+        val resumeFocus = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            delay(50)
+            if (InputMode.controller) runCatching { resumeFocus.requestFocus() }
+        }
+        LaunchedEffect(Unit) {
+            Gamepad.unhandled.collect { if (it in Gamepad.navKeys) runCatching { resumeFocus.requestFocus() } }
+        }
         Box(
             Modifier
                 .fillMaxSize()
@@ -508,7 +529,9 @@ class GameActivity : ComponentActivity() {
                         { resumeFromMenu() },
                         modifier = Modifier
                             .padding(horizontal = 20.dp)
+                            .focusRequester(resumeFocus)
                             .fillMaxWidth(),
+                        clickSound = false,
                     )
                     Spacer(Modifier.height(10.dp))
                     if (system.supportsStates) {
@@ -526,9 +549,10 @@ class GameActivity : ComponentActivity() {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
+                            .padding(horizontal = 12.dp)
                             .fillMaxWidth()
-                            .clickable { finish() }
-                            .padding(horizontal = 24.dp, vertical = 14.dp),
+                            .menuClick({ finish() })
+                            .padding(horizontal = 12.dp, vertical = 14.dp),
                     ) {
                         Icon(Icons.Filled.Close, contentDescription = null, tint = Brand.Danger, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(12.dp))
@@ -545,13 +569,16 @@ class GameActivity : ComponentActivity() {
     @Composable
     private fun MenuTile(label: String, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) {
         Surface(
-            onClick = onClick,
-            enabled = enabled,
             shape = RoundedCornerShape(16.dp),
             color = Brand.SurfaceHigh,
             modifier = modifier,
         ) {
-            Box(Modifier.padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .then(if (enabled) Modifier.menuClick(onClick, 16.dp) else Modifier)
+                    .padding(vertical = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
                     label,
                     style = MaterialTheme.typography.titleSmall,
@@ -565,9 +592,10 @@ class GameActivity : ComponentActivity() {
     private fun MenuRow(title: String, subtitle: String, onClick: () -> Unit) {
         Column(
             Modifier
+                .padding(horizontal = 12.dp)
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(horizontal = 24.dp, vertical = 12.dp)
+                .menuClick(onClick)
+                .padding(horizontal = 12.dp, vertical = 12.dp)
         ) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Brand.TextDim)
@@ -579,15 +607,16 @@ class GameActivity : ComponentActivity() {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
+                .padding(horizontal = 12.dp)
                 .fillMaxWidth()
-                .clickable { onChange(!checked) }
-                .padding(horizontal = 24.dp, vertical = 8.dp),
+                .menuClick({ onChange(!checked) })
+                .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Brand.TextDim)
             }
-            Switch(checked = checked, onCheckedChange = onChange)
+            Switch(checked = checked, onCheckedChange = null)
         }
     }
 }

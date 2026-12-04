@@ -1,7 +1,10 @@
 package com.gameshelf.app
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -29,8 +32,11 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
@@ -40,19 +46,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import kotlin.math.PI
+import kotlin.math.sin
 
 // ---------- Small helpers ----------
-
-/** Click + long-click that shrinks a little while pressed, like a physical button. */
-@OptIn(ExperimentalFoundationApi::class)
-fun Modifier.pressable(onClick: () -> Unit, onLongClick: (() -> Unit)? = null): Modifier = composed {
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.95f else 1f, tween(120), label = "press")
-    this
-        .graphicsLayer { scaleX = scale; scaleY = scale }
-        .combinedClickable(interactionSource = source, indication = null, onLongClick = onLongClick, onClick = onClick)
-}
 
 /** Thin diagonal stripes, used as a texture on covers and banners. */
 fun DrawScope.drawStripes(color: Color = Color.White.copy(alpha = 0.05f), spacing: Float = 14.dp.value * density) {
@@ -64,10 +61,23 @@ fun DrawScope.drawStripes(color: Color = Color.White.copy(alpha = 0.05f), spacin
     }
 }
 
-/** Dark background with soft coloured light at the top, which takes on the selected system's colour. */
+/** Look settings that apply everywhere. */
+object Look {
+    var animatedBackground by mutableStateOf(true)
+}
+
+/**
+ * Dark background with soft coloured light at the top, which takes on the selected system's
+ * colour, and slow light waves drifting across the lower half.
+ */
 @Composable
 fun GlowBackground(tint: Color, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val c by animateColorAsState(tint, tween(500), label = "glow")
+    val phase: State<Float> = if (Look.animatedBackground) {
+        rememberInfiniteTransition(label = "waves").animateFloat(
+            0f, (2 * PI).toFloat(), infiniteRepeatable(tween(16000, easing = LinearEasing)), label = "phase",
+        )
+    } else remember { mutableFloatStateOf(0f) }
     Box(
         modifier.drawBehind {
             drawRect(Brand.Background)
@@ -89,9 +99,37 @@ fun GlowBackground(tint: Color, modifier: Modifier = Modifier, content: @Composa
                 radius = size.width * 0.8f,
                 center = Offset(size.width * 1.05f, size.width * 0.25f),
             )
+            drawWaves(phase.value, lerp(c, Brand.Glow, 0.45f))
         },
         content = content,
     )
+}
+
+/** Three slow sine ribbons of light. */
+fun DrawScope.drawWaves(phase: Float, color: Color) {
+    val w = size.width
+    val h = size.height
+    val step = 10f
+    for (i in 0 until 3) {
+        val base = h * (0.66f + i * 0.07f)
+        val amp = h * (0.03f + i * 0.012f)
+        val k = (2 * PI / (w * (1.3f + i * 0.4f))).toFloat()
+        val line = Path()
+        var x = 0f
+        while (x <= w + step) {
+            val y = base + amp * sin(x * k + phase * (i + 1) + i * 1.7f)
+            if (x == 0f) line.moveTo(x, y) else line.lineTo(x, y)
+            x += step
+        }
+        val fill = Path().apply {
+            addPath(line)
+            lineTo(w + step, h)
+            lineTo(0f, h)
+            close()
+        }
+        drawPath(fill, Brush.verticalGradient(listOf(color.copy(alpha = 0.06f), Color.Transparent), startY = base - amp, endY = base + h * 0.3f))
+        drawPath(line, color.copy(alpha = 0.22f - i * 0.05f), style = Stroke(1.5.dp.toPx()))
+    }
 }
 
 /** A rounded tile with a system's icon in it. */
@@ -131,15 +169,21 @@ fun SystemPill(system: GameSystem, modifier: Modifier = Modifier) {
 
 /** Big gold call-to-action, e.g. PLAY. */
 @Composable
-fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
+fun GradientButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    clickSound: Boolean = true,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
         modifier = modifier
+            .pressable(onClick, corner = 30.dp, clickSound = clickSound)
             .shadow(if (compact) 6.dp else 12.dp, RoundedCornerShape(50), ambientColor = Brand.AccentHot, spotColor = Brand.AccentHot)
             .clip(RoundedCornerShape(50))
             .background(Brand.AccentGradient)
-            .pressable(onClick)
             .padding(
                 horizontal = if (compact) 18.dp else 24.dp,
                 vertical = if (compact) 9.dp else 15.dp,
@@ -148,6 +192,23 @@ fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
         Icon(Icons.Filled.PlayArrow, null, tint = Brand.OnAccent, modifier = Modifier.size(if (compact) 20.dp else 24.dp))
         Spacer(Modifier.width(6.dp))
         Text(text.uppercase(), style = GameType.button, color = Brand.OnAccent)
+    }
+}
+
+/** Looks like the Play button, but is part of the card it sits on (one focus stop for controllers). */
+@Composable
+private fun PlayChip() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .shadow(6.dp, RoundedCornerShape(50), ambientColor = Brand.AccentHot, spotColor = Brand.AccentHot)
+            .clip(RoundedCornerShape(50))
+            .background(Brand.AccentGradient)
+            .padding(horizontal = 18.dp, vertical = 9.dp),
+    ) {
+        Icon(Icons.Filled.PlayArrow, null, tint = Brand.OnAccent, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(6.dp))
+        Text("PLAY", style = GameType.button, color = Brand.OnAccent)
     }
 }
 
@@ -273,7 +334,7 @@ fun GameCover(game: Game, modifier: Modifier = Modifier, corner: Dp = 14.dp) {
 
 @Composable
 fun GameCard(game: Game, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.pressable(onClick, onLongClick)) {
+    Column(modifier.pressable(onClick, onLongClick, corner = 14.dp, clickSound = false)) {
         GameCover(
             game,
             Modifier
@@ -306,13 +367,13 @@ fun GameCard(game: Game, onClick: () -> Unit, onLongClick: () -> Unit, modifier:
 
 /** A console in the "Consoles" shelf. [system] null means "All". */
 @Composable
-fun ConsoleTile(system: GameSystem?, count: Int, selected: Boolean, onClick: () -> Unit) {
+fun ConsoleTile(system: GameSystem?, count: Int, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = system?.let { systemColor(it) } ?: Brand.Accent
     val shape = RoundedCornerShape(20.dp)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .pressable(onClick)
+        modifier = modifier
+            .pressable(onClick, corner = 20.dp)
             .width(86.dp)
             .clip(shape)
             .background(
@@ -358,12 +419,19 @@ fun ConsoleTile(system: GameSystem?, count: Int, selected: Boolean, onClick: () 
 
 /** Big banner at the top of the library: the game you were playing, or a suggestion. */
 @Composable
-fun HeroCard(game: Game, eyebrow: String, subtitle: String, onPlay: () -> Unit, onDetails: () -> Unit) {
+fun HeroCard(
+    game: Game,
+    eyebrow: String,
+    subtitle: String,
+    onPlay: () -> Unit,
+    onDetails: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val c = systemColor(game.system)
     val shape = RoundedCornerShape(26.dp)
     Box(
-        Modifier
-            .pressable(onPlay, onDetails)
+        modifier
+            .pressable(onPlay, onDetails, corner = 26.dp, clickSound = false)
             .fillMaxWidth()
             .height(212.dp)
             .shadow(18.dp, shape, spotColor = c, ambientColor = c)
@@ -425,7 +493,7 @@ fun HeroCard(game: Game, eyebrow: String, subtitle: String, onPlay: () -> Unit, 
                         )
                     }
                     Spacer(Modifier.height(14.dp))
-                    GradientButton("Play", onPlay, compact = true)
+                    PlayChip()
                 }
             }
             Spacer(Modifier.width(14.dp))

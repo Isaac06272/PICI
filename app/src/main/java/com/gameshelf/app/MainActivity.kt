@@ -7,13 +7,26 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.format.DateUtils
+import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,7 +52,13 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -58,6 +77,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -71,6 +91,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private var hasAccess by mutableStateOf(false)
+    private var showIntro by mutableStateOf(false)
 
     private val legacyPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { hasAccess = StorageAccess.has(this) }
@@ -81,8 +102,13 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
-        intent.getStringExtra(EXTRA_FOLDER)?.let { Prefs(this).folder = it }
+        val prefs = Prefs(this)
+        intent.getStringExtra(EXTRA_FOLDER)?.let { prefs.folder = it }
+        Sfx.init(this)
+        Sfx.enabled = prefs.sounds
+        Look.animatedBackground = prefs.animatedBackground
         val demo = intent.getStringExtra(EXTRA_DEMO)
+        showIntro = savedInstanceState == null && prefs.intro && demo == null && intent.getStringExtra(EXTRA_PLAY) == null
         intent.getStringExtra(EXTRA_PLAY)?.let { path ->
             val file = File(path)
             val system = GameSystem.forExtension(file.extension)
@@ -93,7 +119,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             AppTheme {
                 Surface(color = Brand.Background, modifier = Modifier.fillMaxSize()) {
-                    LibraryScreen(hasAccess = hasAccess, onRequestAccess = ::requestAccess, demo = demo)
+                    Box(Modifier.fillMaxSize()) {
+                        LibraryScreen(hasAccess = hasAccess, onRequestAccess = ::requestAccess, demo = demo)
+                        if (showIntro) IntroScreen { showIntro = false }
+                    }
                 }
             }
         }
@@ -102,6 +131,15 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         hasAccess = StorageAccess.has(this)
+    }
+
+    // Controllers: A = OK, B = Back, other buttons go to the library (see Gamepad).
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        Gamepad.dispatch(event, { super.dispatchKeyEvent(it) }, { onBackPressedDispatcher.onBackPressed() })
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        InputMode.controller = false
+        return super.dispatchTouchEvent(ev)
     }
 
     private fun requestAccess() {
@@ -139,6 +177,9 @@ fun LibraryScreen(hasAccess: Boolean, onRequestAccess: () -> Unit, demo: String?
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     var version by remember { mutableIntStateOf(0) } // bumps when emulator choices / play history change
     var demoShown by remember { mutableStateOf(false) }
+    val gridState = rememberLazyGridState()
+    val startFocus = remember { FocusRequester() }
+    var gridHasFocus by remember { mutableStateOf(false) }
 
     fun useFolder(f: File) {
         prefs.folder = f.path
@@ -190,12 +231,45 @@ fun LibraryScreen(hasAccess: Boolean, onRequestAccess: () -> Unit, demo: String?
         }
         sheet = null
         if (pkg != Launcher.BUILT_IN) prefs.markPlayed(game.id)
+        Sfx.play(Sfx.Sound.LAUNCH)
         Launcher.launch(ctx, game, pkg)?.let { msg -> scope.launch { snackbar.showSnackbar(msg) } }
     }
 
     val current = folder
     val systems = remember(games) { games.map { it.system }.distinct().sortedBy { it.ordinal } }
+    val systemsNow by rememberUpdatedState(systems)
+    val accessNow by rememberUpdatedState(hasAccess)
 
+    // B clears a console filter or search before it leaves the app.
+    BackHandler(enabled = sheet == null && (filter != null || query.isNotEmpty())) {
+        Sfx.play(Sfx.Sound.BACK)
+        filter = null
+        query = ""
+    }
+
+    // Controller buttons the UI doesn't handle itself.
+    LaunchedEffect(Unit) {
+        Gamepad.unhandled.collect { key ->
+            when (key) {
+                in Gamepad.navKeys -> if (sheet == null && !gridHasFocus) {
+                    // Nothing focused yet: start at the top.
+                    gridState.scrollToItem(0)
+                    delay(32)
+                    runCatching { startFocus.requestFocus() }
+                }
+                KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> if (sheet == null && systemsNow.size > 1) {
+                    val order = listOf<GameSystem?>(null) + systemsNow
+                    val step = if (key == KeyEvent.KEYCODE_BUTTON_R1) 1 else -1
+                    filter = order[(order.indexOf(filter) + step + order.size) % order.size]
+                    Sfx.play(Sfx.Sound.MOVE)
+                }
+                KeyEvent.KEYCODE_BUTTON_START -> if (sheet == null && accessNow && folder != null) sheet = Sheet.SettingsSheet
+                KeyEvent.KEYCODE_BUTTON_SELECT -> if (sheet == null) scanCount++
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
     GlowBackground(tint = filter?.let { systemColor(it) } ?: Brand.Accent, modifier = Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = Color.Transparent,
@@ -233,6 +307,13 @@ fun LibraryScreen(hasAccess: Boolean, onRequestAccess: () -> Unit, demo: String?
                     // Something to suggest when nothing has been played yet. Prefer games that run in-app.
                     val pick = remember(games) { games.filter { it.system.builtIn }.randomOrNull() ?: games.randomOrNull() }
                     val home = filter == null && query.isBlank()
+                    val heroShown = home && (recent.isNotEmpty() || pick != null)
+                    // Where a controller starts: the hero, else "All" consoles, else the first game.
+                    val startOn = when {
+                        heroShown -> "hero"
+                        systems.size > 1 -> "all"
+                        else -> "game"
+                    }
 
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(108.dp),
@@ -240,11 +321,14 @@ fun LibraryScreen(hasAccess: Boolean, onRequestAccess: () -> Unit, demo: String?
                             start = 16.dp,
                             end = 16.dp,
                             top = padding.calculateTopPadding() + 8.dp,
-                            bottom = padding.calculateBottomPadding() + 28.dp,
+                            bottom = padding.calculateBottomPadding() + if (InputMode.controller) 76.dp else 28.dp,
                         ),
+                        state = gridState,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .onFocusChanged { gridHasFocus = it.hasFocus },
                     ) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Header(
@@ -258,7 +342,7 @@ fun LibraryScreen(hasAccess: Boolean, onRequestAccess: () -> Unit, demo: String?
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             SearchBox(query) { query = it }
                         }
-                        if (home && (recent.isNotEmpty() || pick != null)) {
+                        if (heroShown) {
                             item(span = { GridItemSpan(maxLineSpan) }) {
                                 val (g, eyebrow, sub) = if (recent.isNotEmpty()) {
                                     val (game, time) = recent.first()
@@ -270,7 +354,12 @@ fun LibraryScreen(hasAccess: Boolean, onRequestAccess: () -> Unit, demo: String?
                                     )
                                 }
                                 Box(Modifier.padding(top = 6.dp, bottom = 4.dp)) {
-                                    HeroCard(g, eyebrow, sub, onPlay = { play(g) }, onDetails = { sheet = Sheet.GameDetails(g) })
+                                    HeroCard(
+                                        g, eyebrow, sub,
+                                        onPlay = { play(g) },
+                                        onDetails = { sheet = Sheet.GameDetails(g) },
+                                        modifier = Modifier.focusRequester(startFocus),
+                                    )
                                 }
                             }
                         }
@@ -278,8 +367,19 @@ fun LibraryScreen(hasAccess: Boolean, onRequestAccess: () -> Unit, demo: String?
                             item(span = { GridItemSpan(maxLineSpan) }) {
                                 Column {
                                     SectionHeader("Consoles", "${systems.size}")
-                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        item { ConsoleTile(null, games.size, filter == null) { filter = null } }
+                                    // Keep the selected console in view (e.g. when switching with L1/R1).
+                                    val rowState = rememberLazyListState()
+                                    LaunchedEffect(filter) {
+                                        val i = filter?.let { systems.indexOf(it) + 1 } ?: 0
+                                        if (i >= 0) rowState.animateScrollToItem((i - 1).coerceAtLeast(0))
+                                    }
+                                    LazyRow(state = rowState, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        item {
+                                            ConsoleTile(
+                                                null, games.size, filter == null,
+                                                modifier = if (startOn == "all") Modifier.focusRequester(startFocus) else Modifier,
+                                            ) { filter = null }
+                                        }
                                         items(systems) { s ->
                                             ConsoleTile(s, games.count { it.system == s }, filter == s) {
                                                 filter = if (filter == s) null else s
@@ -319,7 +419,14 @@ fun LibraryScreen(hasAccess: Boolean, onRequestAccess: () -> Unit, demo: String?
                             }
                         }
                         items(shown, key = { it.id }) { g ->
-                            GameCard(g, onClick = { play(g) }, onLongClick = { sheet = Sheet.GameDetails(g) })
+                            GameCard(
+                                g,
+                                onClick = { play(g) },
+                                onLongClick = { sheet = Sheet.GameDetails(g) },
+                                modifier = Modifier
+                                    .animateItem()
+                                    .then(if (startOn == "game" && g == shown.first()) Modifier.focusRequester(startFocus) else Modifier),
+                            )
                         }
                         if (!scanning && games.isEmpty()) {
                             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -363,6 +470,7 @@ fun LibraryScreen(hasAccess: Boolean, onRequestAccess: () -> Unit, demo: String?
             onDismiss = { sheet = null },
         )
         Sheet.SettingsSheet -> SettingsSheet(
+            prefs = prefs,
             folder = folder,
             systems = systems,
             emulatorFor = { sys -> Launcher.label(ctx, Launcher.resolve(ctx, prefs, sys)) },
@@ -374,11 +482,26 @@ fun LibraryScreen(hasAccess: Boolean, onRequestAccess: () -> Unit, demo: String?
         )
         null -> Unit
     }
+
+    if (InputMode.controller && hasAccess && current != null) {
+        ControllerHints(
+            if (sheet == null) listOf("A" to "Play", "Y" to "Details", "L1/R1" to "Consoles", "START" to "Settings")
+            else listOf("A" to "Select", "B" to "Back"),
+            Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 14.dp),
+        )
+    }
+    }
 }
 
-private fun playedAgo(time: Long): String =
-    "Played " + DateUtils.getRelativeTimeSpanString(time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+private fun playedAgo(time: Long): String {
+    val now = System.currentTimeMillis()
+    if (now - time < DateUtils.MINUTE_IN_MILLIS) return "Played just now"
+    return "Played " + DateUtils.getRelativeTimeSpanString(time, now, DateUtils.MINUTE_IN_MILLIS)
         .toString().replaceFirstChar { it.lowercase() }
+}
 
 // ---------- Library pieces ----------
 
@@ -452,6 +575,7 @@ private fun SearchBox(query: String, onChange: (String) -> Unit) {
         ),
         modifier = Modifier
             .fillMaxWidth()
+            .focusProperties { canFocus = !InputMode.controller }
             .border(1.dp, Brand.Outline, RoundedCornerShape(18.dp)),
     )
 }
@@ -538,18 +662,78 @@ private fun Onboarding(
 
 // ---------- Sheets ----------
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Bottom sheet drawn inside the activity (not a separate window), so controller buttons reach it.
+ * Slides up with a spring, keeps controller focus inside, and closes with B, Back or a tap outside.
+ * [content] gets a FocusRequester to put on the sheet's main action.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun AppSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Brand.Surface,
-        contentColor = Brand.Text,
-        scrimColor = Color.Black.copy(alpha = 0.6f),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+private fun AppSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.(FocusRequester) -> Unit) {
+    val anim = remember { Animatable(0f) }
+    val first = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
+    var closing by remember { mutableStateOf(false) }
+    fun close() {
+        if (closing) return
+        closing = true
+        Sfx.play(Sfx.Sound.BACK)
+        scope.launch {
+            anim.animateTo(0f, tween(170))
+            onDismiss()
+        }
+    }
+    BackHandler { close() }
+    LaunchedEffect(Unit) {
+        Sfx.play(Sfx.Sound.OPEN)
+        launch { anim.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 380f)) }
+        delay(60)
+        if (InputMode.controller) runCatching { first.requestFocus() }
+    }
+    LaunchedEffect(Unit) {
+        // A controller press with nothing focused (e.g. after using touch) lands on the main action.
+        Gamepad.unhandled.collect { if (it in Gamepad.navKeys) runCatching { first.requestFocus() } }
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
     ) {
-        Column(Modifier.padding(bottom = 24.dp), content = content)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = anim.value.coerceIn(0f, 1f) }
+                .background(Color.Black.copy(alpha = 0.62f))
+                .pointerInput(Unit) { detectTapGestures { close() } }
+        )
+        val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(top = 24.dp)
+                .widthIn(max = 640.dp)
+                .fillMaxWidth()
+                .graphicsLayer { translationY = (1f - anim.value) * size.height }
+                .clip(shape)
+                .background(Brand.Surface)
+                .border(1.dp, Brand.Outline, shape)
+                .pointerInput(Unit) { detectTapGestures { } }
+                .focusProperties { exit = { FocusRequester.Cancel } }
+                .focusGroup()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(top = 10.dp, bottom = 24.dp),
+        ) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .size(width = 40.dp, height = 4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Brand.Outline)
+            )
+            Spacer(Modifier.height(14.dp))
+            content(first)
+        }
     }
 }
 
@@ -565,7 +749,7 @@ private fun SheetTitle(eyebrow: String, title: String) {
 @Composable
 private fun GameSheet(game: Game, emulator: String, onPlay: () -> Unit, onChangeEmulator: () -> Unit, onDismiss: () -> Unit) {
     val c = systemColor(game.system)
-    AppSheet(onDismiss) {
+    AppSheet(onDismiss) { first ->
         // Banner in the system's colours with the cover on top.
         Box(
             Modifier
@@ -608,7 +792,9 @@ private fun GameSheet(game: Game, emulator: String, onPlay: () -> Unit, onChange
             onPlay,
             modifier = Modifier
                 .padding(horizontal = 24.dp)
+                .focusRequester(first)
                 .fillMaxWidth(),
+            clickSound = false,
         )
         Spacer(Modifier.height(16.dp))
         InfoRow("Emulator", emulator, onClick = onChangeEmulator)
@@ -622,9 +808,10 @@ private fun InfoRow(label: String, value: String, onClick: (() -> Unit)? = null)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
+            .padding(horizontal = 12.dp)
             .fillMaxWidth()
-            .rowClick(onClick)
-            .padding(horizontal = 24.dp, vertical = 12.dp),
+            .then(if (onClick != null) Modifier.menuClick(onClick) else Modifier)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
     ) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = Brand.TextDim, modifier = Modifier.width(92.dp))
         Text(
@@ -653,7 +840,7 @@ private fun AppIcon(pkg: String, modifier: Modifier) {
 private fun EmulatorPicker(system: GameSystem, current: String?, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val apps = remember(system) { Launcher.appChoices(ctx, system) }
-    AppSheet(onDismiss) {
+    AppSheet(onDismiss) { first ->
         Row(Modifier.padding(end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { SheetTitle("Emulator", system.label) }
             SystemBadge(system, 48.dp, filled = true)
@@ -670,7 +857,7 @@ private fun EmulatorPicker(system: GameSystem, current: String?, onPick: (String
         var showAll by remember(system) { mutableStateOf(apps.none { it.recommended }) }
         val visible = if (showAll) apps else apps.filter { it.recommended }
         LazyColumn(Modifier.heightIn(max = 440.dp)) {
-            items(visible, key = { it.pkg }) { a ->
+            itemsIndexed(visible, key = { _, a -> a.pkg }) { index, a ->
                 val selected = a.pkg == current
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -680,7 +867,8 @@ private fun EmulatorPicker(system: GameSystem, current: String?, onPick: (String
                         .clip(RoundedCornerShape(18.dp))
                         .background(if (selected) Brand.Accent.copy(alpha = 0.10f) else Color.Transparent)
                         .border(1.dp, if (selected) Brand.Accent.copy(alpha = 0.45f) else Color.Transparent, RoundedCornerShape(18.dp))
-                        .clickable { onPick(a.pkg) }
+                        .then(if (index == 0) Modifier.focusRequester(first) else Modifier)
+                        .menuClick({ onPick(a.pkg) }, 18.dp)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     if (a.pkg == Launcher.BUILT_IN) AppLogo(Modifier.size(42.dp))
@@ -708,9 +896,10 @@ private fun EmulatorPicker(system: GameSystem, current: String?, onPick: (String
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
+                            .padding(horizontal = 16.dp)
                             .fillMaxWidth()
-                            .clickable { showAll = true }
-                            .padding(horizontal = 28.dp, vertical = 14.dp),
+                            .menuClick({ showAll = true }, 18.dp)
+                            .padding(horizontal = 12.dp, vertical = 14.dp),
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text("Use another app", style = MaterialTheme.typography.titleSmall, color = Brand.Accent)
@@ -726,6 +915,7 @@ private fun EmulatorPicker(system: GameSystem, current: String?, onPick: (String
 
 @Composable
 private fun SettingsSheet(
+    prefs: Prefs,
     folder: String?,
     systems: List<GameSystem>,
     emulatorFor: (GameSystem) -> String,
@@ -735,7 +925,7 @@ private fun SettingsSheet(
     onPickEmulator: (GameSystem) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AppSheet(onDismiss) {
+    AppSheet(onDismiss) { first ->
         SheetTitle("Game Shelf", "Settings")
         Spacer(Modifier.height(18.dp))
 
@@ -752,7 +942,11 @@ private fun SettingsSheet(
                 Text(folder ?: "Not set", style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = onChangeFolder, shape = RoundedCornerShape(12.dp)) { Text("Change") }
+                    FilledTonalButton(
+                        onClick = onChangeFolder,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.focusRequester(first),
+                    ) { Text("Change") }
                     OutlinedButton(onClick = onUseDownload, shape = RoundedCornerShape(12.dp)) { Text("Use Download") }
                 }
             }
@@ -767,9 +961,10 @@ private fun SettingsSheet(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
+                                .padding(horizontal = 12.dp)
                                 .fillMaxWidth()
-                                .clickable { onPickEmulator(s) }
-                                .padding(horizontal = 24.dp, vertical = 8.dp),
+                                .menuClick({ onPickEmulator(s) })
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
                         ) {
                             SystemBadge(s, 36.dp)
                             Spacer(Modifier.width(14.dp))
@@ -783,6 +978,41 @@ private fun SettingsSheet(
         }
 
         Spacer(Modifier.height(20.dp))
+        SettingsLabel("LOOK & SOUND")
+        var sounds by remember { mutableStateOf(prefs.sounds) }
+        var intro by remember { mutableStateOf(prefs.intro) }
+        var waves by remember { mutableStateOf(prefs.animatedBackground) }
+        ToggleSetting("Sound effects", "Menu sounds when you move and select", sounds) {
+            sounds = it
+            prefs.sounds = it
+            Sfx.enabled = it
+            if (it) Sfx.play(Sfx.Sound.SELECT)
+        }
+        ToggleSetting("Startup animation", "Play the intro when Game Shelf opens", intro) {
+            intro = it
+            prefs.intro = it
+        }
+        ToggleSetting("Animated background", "Slow waves of light behind your library", waves) {
+            waves = it
+            prefs.animatedBackground = it
+            Look.animatedBackground = it
+        }
+
+        Spacer(Modifier.height(20.dp))
+        SettingsLabel("CONTROLLER")
+        Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            for ((b, what) in listOf(
+                "A" to "Play / select", "B" to "Back", "Y" to "Game details",
+                "L1/R1" to "Switch console", "START" to "Settings", "SELECT" to "Rescan",
+            )) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(56.dp)) { ButtonGlyph(b, if (b.length == 1) Brand.Accent else Color(0xFFC9CEDD)) }
+                    Text(what, style = MaterialTheme.typography.bodyMedium, color = Brand.TextDim)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(20.dp))
         SettingsLabel("GOOD TO KNOW")
         Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Tip("Each built-in emulator downloads once, the first time you play that system.")
@@ -791,6 +1021,24 @@ private fun SettingsSheet(
             Tip("DOS games play right here: put each one in its own folder.")
             Tip("Long-press any game to see details or change its emulator.")
         }
+    }
+}
+
+@Composable
+private fun ToggleSetting(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .padding(horizontal = 12.dp)
+            .fillMaxWidth()
+            .menuClick({ onChange(!checked) })
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Brand.TextDim)
+        }
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 

@@ -60,6 +60,18 @@ class Prefs(ctx: Context) {
     fun markPlayed(gameId: String) =
         sp.edit().putLong("played_$gameId", System.currentTimeMillis()).apply()
 
+    var sounds: Boolean
+        get() = sp.getBoolean("sounds", true)
+        set(value) = sp.edit().putBoolean("sounds", value).apply()
+
+    var intro: Boolean
+        get() = sp.getBoolean("intro", true)
+        set(value) = sp.edit().putBoolean("intro", value).apply()
+
+    var animatedBackground: Boolean
+        get() = sp.getBoolean("animated_background", true)
+        set(value) = sp.edit().putBoolean("animated_background", value).apply()
+
     var showControls: Boolean
         get() = sp.getBoolean("show_controls", true)
         set(value) = sp.edit().putBoolean("show_controls", value).apply()
