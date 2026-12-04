@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      screenshots:
+        description: Also take screenshots on an emulator (slow, about 15 minutes)
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -50,6 +55,7 @@ jobs:
 
   screenshots:
     needs: build
+    if: inputs.screenshots == true
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

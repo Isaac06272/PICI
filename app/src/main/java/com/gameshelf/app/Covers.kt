@@ -12,7 +12,6 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLDecoder
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
@@ -22,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap
  *  1. one you picked yourself (Game details > Change cover)
  *  2. an image next to the game: "Game.png/.jpg", a covers/ or boxart/ folder, or cover.jpg /
  *     folder.jpg in a PC game's folder
- *  3. libretro box art, matched by name even when your file isn't named exactly like the
+ *  3. libretro box art (from GitHub), matched by name even when your file isn't named exactly like the
  *     No-Intro set ("Zelda Minish Cap.gba" finds "Legend of Zelda, The - The Minish Cap (USA)")
  */
 object Covers {
@@ -33,7 +32,7 @@ object Covers {
     private val indexes = ConcurrentHashMap<String, BoxArtMatcher.Index>()
 
     private const val TAG = "EnjiCovers"
-    private const val THUMBS = "https://thumbnails.libretro.com"
+    private const val RAW = "https://raw.githubusercontent.com/libretro-thumbnails"
     private const val INDEX_MAX_AGE = 30L * 24 * 60 * 60 * 1000
 
     fun model(game: Game): Any? = models[game.id]
@@ -120,8 +119,15 @@ object Covers {
             // No list available (offline?): guess the exact name, like before.
             game.file.nameWithoutExtension.replace(Regex("[&*/:`<>?\\\\|\"]"), "_")
         } ?: return null
-        return "$THUMBS/${enc(folder)}/Named_Boxarts/${enc(match)}.png"
+        return imageUrl(folder, match)
     }
+
+    /**
+     * The libretro-thumbnails image on GitHub. (thumbnails.libretro.com stopped serving these
+     * paths, so images and the name list both come from the GitHub copy of the collection.)
+     */
+    fun imageUrl(folder: String, name: String): String =
+        "$RAW/${folder.replace(' ', '_')}/master/Named_Boxarts/${enc(name)}.png"
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
@@ -133,10 +139,8 @@ object Covers {
             val cache = File(ctx.filesDir, "boxart-index/${folder.replace(Regex("[^A-Za-z0-9]+"), "_")}.txt")
             val fresh = cache.isFile && System.currentTimeMillis() - cache.lastModified() < INDEX_MAX_AGE
             val names = if (fresh) cache.readLines() else {
-                val downloaded = runCatching { fromLibretro(folder) }
-                    .onFailure { Log.w(TAG, "libretro list for $folder: $it") }.getOrNull()?.takeIf { it.isNotEmpty() }
-                    ?: runCatching { fromGitHub(folder) }
-                        .onFailure { Log.w(TAG, "GitHub list for $folder: $it") }.getOrNull()?.takeIf { it.isNotEmpty() }
+                val downloaded = runCatching { fromGitHub(folder) }
+                    .onFailure { Log.w(TAG, "GitHub list for $folder: $it") }.getOrNull()?.takeIf { it.isNotEmpty() }
                 Log.i(TAG, "$folder: ${downloaded?.size ?: 0} names downloaded")
                 if (downloaded != null) {
                     cache.parentFile?.mkdirs()
@@ -162,16 +166,7 @@ object Covers {
         }
     }
 
-    /** The thumbnail server's folder listing. */
-    private fun fromLibretro(folder: String): List<String> {
-        val html = get("$THUMBS/${enc(folder)}/Named_Boxarts/")
-        return Regex("href=\"([^\"]+?)\\.png\"").findAll(html)
-            .map { URLDecoder.decode(it.groupValues[1].replace("+", "%2B"), "UTF-8").substringAfterLast('/') }
-            .distinct()
-            .toList()
-    }
-
-    /** Same list from the libretro-thumbnails repository on GitHub. */
+    /** All box-art names for [folder], from the libretro-thumbnails repository on GitHub. */
     private fun fromGitHub(folder: String): List<String> {
         val repo = folder.replace(' ', '_')
         val root = JSONObject(get("https://api.github.com/repos/libretro-thumbnails/$repo/git/trees/master"))
