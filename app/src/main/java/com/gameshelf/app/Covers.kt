@@ -147,7 +147,7 @@ object Covers {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 15000
         c.readTimeout = 30000
-        c.setRequestProperty("User-Agent", "GameShelf")
+        c.setRequestProperty("User-Agent", "Enji")
         try {
             if (c.responseCode != 200) throw IllegalStateException("HTTP ${c.responseCode}")
             return c.inputStream.bufferedReader().readText()

@@ -72,7 +72,7 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("animated_background", true)
         set(value) = sp.edit().putBoolean("animated_background", value).apply()
 
-    /** Winlator container that Game Shelf's own shortcuts run in (Winlator numbers them from 1). */
+    /** Winlator container that Enji's own shortcuts run in (Winlator numbers them from 1). */
     var winlatorContainer: Int
         get() = sp.getInt("winlator_container", 1)
         set(value) = sp.edit().putInt("winlator_container", value).apply()

@@ -30,21 +30,21 @@ jobs:
         run: gradle :app:assembleDebug --stacktrace
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk GameShelf.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk Enji.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: GameShelf-apk
-          path: GameShelf.apk
+          name: Enji-apk
+          path: Enji.apk
 
       - name: Publish to Releases
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Game Shelf (latest build)
+          name: Enji (latest build)
           files: |
-            GameShelf.apk
+            Enji.apk
             app/build/outputs/apk/debug/app-debug.apk
           make_latest: true
 
@@ -57,7 +57,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: GameShelf-apk
+          name: Enji-apk
 
       - name: Get a free homebrew game for the in-game shots (µCity, GPL-3.0)
         env:

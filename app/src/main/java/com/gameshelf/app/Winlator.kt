@@ -15,10 +15,10 @@ import java.io.File
  *   extras: shortcut_path (a real file path), container_id (int, 0 = read it from the file)
  * Front-ends such as Pegasus and Beacon use the same entry point.
  *
- * Game Shelf uses it two ways:
+ * Enji uses it two ways:
  *  - Shortcuts you export from Winlator (Shortcuts > Export to frontend, saved in
  *    Download/Winlator/Frontend) are listed as PC games and started directly.
- *  - For an .exe found in your Download folder (Winlator's D: drive), Game Shelf writes a
+ *  - For an .exe found in your Download folder (Winlator's D: drive), Enji writes a
  *    shortcut itself, so the game starts straight away without setting anything up in Winlator.
  */
 object Winlator {
@@ -28,8 +28,8 @@ object Winlator {
     /** Where Winlator Cmod puts shortcuts exported "to frontend". */
     val exportFolder: File get() = File(StorageAccess.downloadFolder, "Winlator/Frontend")
 
-    /** Where Game Shelf writes the shortcuts it makes. */
-    private val ownFolder: File get() = File(StorageAccess.downloadFolder, "Game Shelf/Winlator")
+    /** Where Enji writes the shortcuts it makes. */
+    private val ownFolder: File get() = File(StorageAccess.downloadFolder, "Enji/Winlator")
 
     /** True if [pkg] is a Winlator build that other apps can start games in. */
     fun canLaunchDirectly(ctx: Context, pkg: String): Boolean = try {

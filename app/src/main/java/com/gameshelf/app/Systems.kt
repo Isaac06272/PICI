@@ -4,7 +4,7 @@ package com.gameshelf.app
 enum class PadLayout { TWO_BUTTONS, GBA, FOUR_BUTTONS, NDS, ARCADE, FULL }
 
 /**
- * Every system Game Shelf knows about.
+ * Every system Enji knows about.
  *
  * - core: libretro core that runs the system inside the app (null = needs an external emulator app)
  * - variables: default core options
@@ -128,7 +128,7 @@ enum class GameSystem(
         supportsStates = false, thumbnails = "DOS",
     ),
 
-    // These need a separate emulator app: they're too big to run inside Game Shelf.
+    // These need a separate emulator app: they're too big to run inside Enji.
     GAMECUBE(
         "GameCube / Wii", "GC", 0xFF6A5ACD, setOf("rvz", "gcm", "wbfs", "wia"), null,
         externalApps = listOf("org.dolphinemu.dolphinemu"),

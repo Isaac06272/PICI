@@ -193,7 +193,7 @@ fun IntroScreen(onDone: () -> Unit) {
             Spacer(Modifier.height(22.dp))
             val name = easeOut(seg(p, 0.6f, 0.8f))
             Text(
-                "GAME SHELF",
+                "ENJI",
                 style = GameType.logo.copy(fontSize = 34.sp, letterSpacing = (2f + 16f * (1f - name)).sp),
                 color = Color.White,
                 modifier = Modifier.graphicsLayer { alpha = name },
@@ -201,7 +201,7 @@ fun IntroScreen(onDone: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             val tag = seg(p, 0.7f, 0.85f)
             Text(
-                "EVERY GAME. ONE SHELF.",
+                "EVERY GAME. ONE PLACE.",
                 style = GameType.eyebrow.copy(letterSpacing = 4.sp),
                 color = Brand.Accent,
                 modifier = Modifier.graphicsLayer { alpha = tag },

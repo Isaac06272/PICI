@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs Game Shelf on the emulator and captures every main screen.
+# Installs Enji on the emulator and captures every main screen.
 set -x
 PKG=com.gameshelf.app
 G=/sdcard/Games
@@ -9,7 +9,7 @@ mkdir -p "$OUT"
 shot() { sleep "${2:-3}"; adb exec-out screencap -p > "$OUT/$1.png"; }
 restart() { adb shell am force-stop $PKG; sleep 1; adb shell am start -n $PKG/.MainActivity "$@"; }
 
-adb install -r GameShelf.apk
+adb install -r Enji.apk
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
 

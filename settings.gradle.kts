@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "GameShelf"
+rootProject.name = "Enji"
 include(":app")

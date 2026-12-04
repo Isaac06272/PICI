@@ -286,8 +286,8 @@ fun LibraryScreen(hasAccess: Boolean, onRequestAccess: () -> Unit, demo: String?
             when {
                 !hasAccess -> Onboarding(
                     padding,
-                    title = "Welcome to Game Shelf",
-                    text = "All your games in one place, with emulators built in. Game Shelf needs access to your files to find them.",
+                    title = "Welcome to Enji",
+                    text = "All your games in one place, with emulators built in. Enji needs access to your files to find them.",
                     primary = "Allow file access" to onRequestAccess,
                 )
 
@@ -534,7 +534,7 @@ private fun Header(
             AppLogo(Modifier.size(44.dp))
             Spacer(Modifier.width(12.dp))
             Column(if (middle != null) Modifier else Modifier.weight(1f)) {
-                Text("GAME SHELF", style = GameType.logo, color = Brand.Text)
+                Text("ENJI", style = GameType.logo, color = Brand.Text)
                 Text(
                     when {
                         scanning -> "SCANNING YOUR GAMES…"
@@ -660,7 +660,7 @@ private fun Onboarding(
                     .shadow(28.dp, RoundedCornerShape(28), ambientColor = Brand.AccentHot, spotColor = Brand.AccentHot)
             )
             Spacer(Modifier.height(16.dp))
-            Text("GAME SHELF", style = GameType.logo.copy(fontSize = 30.sp), color = Brand.Text)
+            Text("ENJI", style = GameType.logo.copy(fontSize = 30.sp), color = Brand.Text)
             Spacer(Modifier.height(if (landscape) 20.dp else 28.dp))
             ConsoleParade()
         }
@@ -940,7 +940,7 @@ private fun EmulatorPicker(system: GameSystem, current: String?, onPick: (String
                         Text(a.label, style = MaterialTheme.typography.titleSmall)
                         Text(
                             when {
-                                a.pkg == Launcher.BUILT_IN -> "Recommended · runs inside Game Shelf"
+                                a.pkg == Launcher.BUILT_IN -> "Recommended · runs inside Enji"
                                 a.recommended -> "Recommended for ${system.label}"
                                 else -> a.pkg
                             },
@@ -988,7 +988,7 @@ private fun SettingsSheet(
     onDismiss: () -> Unit,
 ) {
     AppSheet(onDismiss) { first ->
-        SheetTitle("Game Shelf", "Settings")
+        SheetTitle("Enji", "Settings")
         Spacer(Modifier.height(18.dp))
 
         SettingsLabel("GAMES FOLDER")
@@ -1050,7 +1050,7 @@ private fun SettingsSheet(
             Sfx.enabled = it
             if (it) Sfx.play(Sfx.Sound.SELECT)
         }
-        ToggleSetting("Startup animation", "Play the intro when Game Shelf opens", intro) {
+        ToggleSetting("Startup animation", "Play the intro when Enji opens", intro) {
             intro = it
             prefs.intro = it
         }
