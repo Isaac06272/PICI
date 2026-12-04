@@ -252,6 +252,12 @@ class GameActivity : ComponentActivity() {
         val dm = resources.displayMetrics
         val left = RadialGamePad(Pads.left(system.pad), 6f, this).apply { gravityX = -1f; gravityY = 1f }
         val right = RadialGamePad(Pads.right(system.pad), 6f, this).apply { gravityX = 1f; gravityY = 1f }
+        // Pads must never take keyboard focus, or Android draws a grey focus box behind them.
+        listOf(left, right).forEach {
+            it.isFocusable = false
+            it.isFocusableInTouchMode = false
+            if (android.os.Build.VERSION.SDK_INT >= 26) it.defaultFocusHighlightEnabled = false
+        }
         val height = ((if (portrait) dm.widthPixels else dm.heightPixels) * 0.6f).toInt()
 
         val row = LinearLayout(this).apply {

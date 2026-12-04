@@ -28,7 +28,7 @@
         android:label="Game Shelf"
         android:icon="@drawable/ic_launcher"
         android:roundIcon="@drawable/ic_launcher"
-        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:theme="@style/Theme.GameShelf"
         android:usesCleartextTraffic="false"
         android:requestLegacyExternalStorage="true">
 
@@ -45,7 +45,7 @@
         <activity
             android:name=".GameActivity"
             android:exported="false"
-            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
+            android:theme="@style/Theme.GameShelf.Game"
             android:screenOrientation="fullUser"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode" />
 

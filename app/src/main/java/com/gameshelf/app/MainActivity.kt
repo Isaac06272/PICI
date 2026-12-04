@@ -606,8 +606,10 @@ private fun EmulatorPicker(system: GameSystem, current: String?, onPick: (String
             )
         }
         Spacer(Modifier.height(12.dp))
+        var showAll by remember(system) { mutableStateOf(apps.none { it.recommended }) }
+        val visible = if (showAll) apps else apps.filter { it.recommended }
         LazyColumn(Modifier.heightIn(max = 440.dp)) {
-            items(apps, key = { it.pkg }) { a ->
+            items(visible, key = { it.pkg }) { a ->
                 val selected = a.pkg == current
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -631,6 +633,23 @@ private fun EmulatorPicker(system: GameSystem, current: String?, onPick: (String
                         )
                     }
                     if (selected) Icon(Icons.Filled.Check, "Selected", tint = Brand.Accent)
+                }
+            }
+            if (!showAll) {
+                item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showAll = true }
+                            .padding(horizontal = 24.dp, vertical = 14.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Use another app", style = MaterialTheme.typography.titleSmall, color = Brand.Accent)
+                            Text("Choose any emulator installed on your phone", style = MaterialTheme.typography.bodySmall, color = Brand.TextDim)
+                        }
+                        Icon(Icons.Filled.KeyboardArrowRight, null, tint = Brand.TextDim)
+                    }
                 }
             }
         }
