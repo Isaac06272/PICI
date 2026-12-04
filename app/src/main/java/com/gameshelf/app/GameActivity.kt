@@ -168,6 +168,11 @@ class GameActivity : ComponentActivity() {
             val coreFile = CoreManager.ensureCore(this, core) { p ->
                 runOnUiThread { show(Screen.Loading(downloading, p)) }
             }
+            if (system == GameSystem.SCUMMVM) {
+                CoreManager.ensureScummvmAssets(this) { p ->
+                    runOnUiThread { show(Screen.Loading("Downloading ScummVM data files", p)) }
+                }
+            }
             if (system == GameSystem.PSP) {
                 CoreManager.ensurePpssppAssets(this) { p ->
                     runOnUiThread { show(Screen.Loading("Downloading PSP system files", p)) }

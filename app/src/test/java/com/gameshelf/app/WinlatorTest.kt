@@ -83,6 +83,18 @@ class ScannerTest {
         assertEquals("Pokemon - Emerald Version", GameScanner.cleanName("Pokemon - Emerald Version (USA, Europe) [!]"))
         assertEquals("Super Tilt Bro", GameScanner.cleanName("Super_Tilt_Bro"))
     }
+
+    @Test
+    fun picksScummvmContent() {
+        val dir = kotlin.io.path.createTempDirectory("sky").toFile()
+        File(dir, "readme.txt").writeText("hi")
+        File(dir, "sub").mkdirs(); File(dir, "sub/deep.dat").writeText("x")
+        File(dir, "SKY.DSK").writeText("data")
+        assertEquals("SKY.DSK", GameScanner.scummvmContent(dir)?.name)
+        File(dir, "sky.scummvm").writeText("sky")
+        assertEquals("sky.scummvm", GameScanner.scummvmContent(dir)?.name)
+        dir.deleteRecursively()
+    }
 }
 
 class BoxArtMatcherTest {

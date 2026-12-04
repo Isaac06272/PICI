@@ -100,7 +100,7 @@ object Covers {
             dir.parentFile?.let { p -> firstImage(File(p, sub), base)?.let { return it } }
         }
         // PC and DOS games live in their own folder.
-        if (game.system == GameSystem.PC || game.system == GameSystem.DOS) {
+        if (game.system in setOf(GameSystem.PC, GameSystem.DOS, GameSystem.SCUMMVM, GameSystem.QUAKE, GameSystem.CAVESTORY)) {
             for (n in folderCoverNames) firstImage(dir, n)?.let { return it }
         }
         return null
@@ -109,6 +109,7 @@ object Covers {
     // ---------- libretro box art ----------
 
     private suspend fun remote(ctx: Context, game: Game): String? {
+        if (game.system == GameSystem.PC) return steam(game.name)
         val folder = game.system.thumbnails ?: return null
         if (game.file.extension.equals("desktop", true)) return null
         val index = index(ctx, folder)
@@ -128,6 +129,38 @@ object Covers {
      */
     fun imageUrl(folder: String, name: String): String =
         "$RAW/${folder.replace(' ', '_')}/master/Named_Boxarts/${enc(name)}.png"
+
+    // ---------- Steam artwork for Windows games ----------
+
+    private const val STEAM_CDN = "https://cdn.cloudflare.steamstatic.com/steam/apps"
+
+    /**
+     * Looks the game up in the Steam store by name (no account or key needed) and returns its
+     * tall library art, or the wide store header for games that have no tall art.
+     */
+    private fun steam(name: String): String? {
+        val term = name.replace(Regex("(?i)\\b(goty|game of the year|edition|definitive|remastered)\\b"), " ").trim()
+        if (term.length < 2) return null
+        val json = JSONObject(get("https://store.steampowered.com/api/storesearch/?term=${enc(term)}&l=english&cc=US"))
+        val items = json.optJSONArray("items") ?: return null
+        val apps = (0 until items.length()).map { items.getJSONObject(it) }
+            .filter { it.optString("type", "app") == "app" }
+            .associate { it.getString("name") to it.getInt("id") }
+        if (apps.isEmpty()) return null
+        val match = BoxArtMatcher.best(listOf(name, term), BoxArtMatcher.Index(apps.keys.toList())) ?: return null
+        val id = apps[match] ?: return null
+        val tall = "$STEAM_CDN/$id/library_600x900.jpg"
+        return if (exists(tall)) tall else "$STEAM_CDN/$id/header.jpg"
+    }
+
+    private fun exists(url: String): Boolean = runCatching {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.requestMethod = "HEAD"
+        c.connectTimeout = 10000
+        c.readTimeout = 10000
+        c.instanceFollowRedirects = true
+        try { c.responseCode == 200 } finally { c.disconnect() }
+    }.getOrDefault(false)
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 

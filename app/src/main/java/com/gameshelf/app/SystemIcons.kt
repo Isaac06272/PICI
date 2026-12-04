@@ -51,7 +51,9 @@ val GameSystem.icon: IconKind
         GameSystem.GAMECUBE -> IconKind.CUBE
         GameSystem.SWITCH -> IconKind.HYBRID
         GameSystem.PC -> IconKind.MONITOR
-        GameSystem.DOS -> IconKind.FLOPPY
+        GameSystem.DOS, GameSystem.SCUMMVM -> IconKind.FLOPPY
+        GameSystem.DOOM, GameSystem.QUAKE -> IconKind.MONITOR
+        GameSystem.CAVESTORY -> IconKind.PAD
     }
 
 @Composable

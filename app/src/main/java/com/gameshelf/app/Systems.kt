@@ -10,6 +10,7 @@ enum class PadLayout { TWO_BUTTONS, GBA, FOUR_BUTTONS, NDS, ARCADE, FULL }
  * - variables: default core options
  * - externalApps: standalone emulator packages that can be used instead (long-press a game to switch)
  * - thumbnails: libretro thumbnail folder used for box art (null = no box art)
+ * - fromBuildbot: the core comes from libretro's own build server, not the LemuroidCores set
  */
 enum class GameSystem(
     val label: String,
@@ -22,6 +23,7 @@ enum class GameSystem(
     val externalApps: List<String> = emptyList(),
     val thumbnails: String? = null,
     val supportsStates: Boolean = true,
+    val fromBuildbot: Boolean = false,
 ) {
     NES(
         "NES", "NES", 0xFFD64545, setOf("nes"), "fceumm", PadLayout.TWO_BUTTONS,
@@ -127,6 +129,23 @@ enum class GameSystem(
         "DOS (PC classics)", "DOS", 0xFF3F8F6A, setOf("dosz", "com"), "dosbox_pure", PadLayout.FULL,
         supportsStates = false, thumbnails = "DOS",
     ),
+    // Classic PC games through their own engines. GameScanner finds these by folder and file name.
+    SCUMMVM(
+        "ScummVM (adventures)", "SCUMM", 0xFF8E5BD6, setOf("scummvm"), "scummvm", PadLayout.FOUR_BUTTONS,
+        thumbnails = "ScummVM", supportsStates = false, fromBuildbot = true,
+    ),
+    DOOM(
+        "Doom", "DOOM", 0xFFC0392B, setOf("wad"), "prboom", PadLayout.FULL,
+        thumbnails = "DOOM", fromBuildbot = true,
+    ),
+    QUAKE(
+        "Quake", "QUAKE", 0xFF8D6E4A, emptySet(), "tyrquake", PadLayout.FULL,
+        thumbnails = "Quake", fromBuildbot = true,
+    ),
+    CAVESTORY(
+        "Cave Story", "CAVE", 0xFFD9822B, emptySet(), "nxengine", PadLayout.FOUR_BUTTONS,
+        thumbnails = "Cave Story", fromBuildbot = true,
+    ),
 
     // These need a separate emulator app: they're too big to run inside Enji.
     GAMECUBE(
@@ -174,6 +193,7 @@ enum class GameSystem(
             "atari2600" to ATARI2600, "2600" to ATARI2600, "atari7800" to ATARI7800, "7800" to ATARI7800,
             "arcade" to ARCADE, "fbneo" to ARCADE, "mame" to ARCADE, "neogeo" to ARCADE,
             "dos" to DOS,
+            "doom" to DOOM,
         )
     }
 }

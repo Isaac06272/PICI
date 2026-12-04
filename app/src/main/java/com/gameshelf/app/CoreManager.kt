@@ -18,6 +18,8 @@ object CoreManager {
     private const val CORES_VERSION = "1.17.0"
     private const val PPSSPP_ASSETS_VERSION = "1.15"
     private const val BASE = "https://github.com/Swordfish90/LemuroidCores/raw"
+    private const val BUILDBOT = "https://buildbot.libretro.com/nightly/android/latest"
+    private const val SCUMMVM_ASSETS = "https://buildbot.libretro.com/assets/system/ScummVM.zip"
 
     private fun coresDir(ctx: Context) = File(ctx.filesDir, "cores/$CORES_VERSION").apply { mkdirs() }
     fun systemDir(ctx: Context) = File(ctx.filesDir, "system").apply { mkdirs() }
@@ -32,7 +34,17 @@ object CoreManager {
             val dest = File(coresDir(ctx), libName(core))
             if (dest.exists()) return@withContext dest
             val abi = Build.SUPPORTED_ABIS.first()
-            download("$BASE/$CORES_VERSION/lemuroid_core_$core/src/main/jniLibs/$abi/${libName(core)}", dest, onProgress)
+            if (GameSystem.entries.any { it.core == core && it.fromBuildbot }) {
+                // libretro's build server ships each core zipped.
+                val zip = File(ctx.cacheDir, "$core.zip")
+                download("$BUILDBOT/$abi/${core}_libretro_android.so.zip", zip, onProgress)
+                unzip(zip, coresDir(ctx)) { it.endsWith(".so") }
+                zip.delete()
+                File(coresDir(ctx), "${core}_libretro_android.so").takeIf { it.exists() }?.renameTo(dest)
+                if (!dest.exists()) throw IOException("The ${core} download didn't contain the emulator")
+            } else {
+                download("$BASE/$CORES_VERSION/lemuroid_core_$core/src/main/jniLibs/$abi/${libName(core)}", dest, onProgress)
+            }
             dest
         }
 
@@ -59,6 +71,38 @@ object CoreManager {
         }
         zip.delete()
         marker.createNewFile()
+    }
+
+    /**
+     * ScummVM's data files and themes (needed by some games). Optional: games that don't need
+     * them still run if this download fails, so errors are ignored.
+     */
+    suspend fun ensureScummvmAssets(ctx: Context, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
+        val marker = File(systemDir(ctx), "scummvm/.downloaded")
+        if (marker.exists()) return@withContext
+        runCatching {
+            val zip = File(ctx.cacheDir, "scummvm-assets.zip")
+            download(SCUMMVM_ASSETS, zip, onProgress)
+            unzip(zip, systemDir(ctx)) { true }
+            zip.delete()
+            marker.parentFile?.mkdirs()
+            marker.createNewFile()
+        }
+    }
+
+    private fun unzip(zip: File, dir: File, keep: (String) -> Boolean) {
+        ZipInputStream(zip.inputStream().buffered()).use { zis ->
+            while (true) {
+                val entry = zis.nextEntry ?: break
+                val out = File(dir, entry.name)
+                if (!out.canonicalPath.startsWith(dir.canonicalPath)) continue
+                if (entry.isDirectory) out.mkdirs()
+                else if (keep(entry.name)) {
+                    out.parentFile?.mkdirs()
+                    out.outputStream().use { zis.copyTo(it) }
+                }
+            }
+        }
     }
 
     /** Copies BIOS files the user put in "<games folder>/bios" into the emulator system folder. */

@@ -26,6 +26,17 @@ object GameScanner {
             "readme|catalog|order|patch|dos4gw|cwsdpmi|pkunzip|unzip|lha|univbe|vesa.*|ipxsetup|sersetup|go32.*)$"
     )
     private val skipFolders = setOf("android", "bios", "saves", "states")
+    // Engine data that sits next to Doom games but isn't a game.
+    private val doomHelpers = setOf("prboom", "prboom-plus", "freedm-extras")
+
+    /** The file to hand ScummVM: its own ".scummvm" file if there is one, else any game file. */
+    fun scummvmContent(folder: File): File? {
+        val files = folder.walkTopDown().maxDepth(3).filter { it.isFile && !it.name.startsWith(".") }.toList()
+        return files.firstOrNull { it.extension.equals("scummvm", true) }
+            ?: files.filterNot { it.extension.lowercase() in setOf("txt", "pdf", "jpg", "png", "html", "url", "ini") }
+                .minByOrNull { it.path.count { c -> c == File.separatorChar } * 1000 + it.name.length }
+            ?: files.firstOrNull()
+    }
 
     fun scan(root: File, maxDepth: Int = 8): List<Game> {
         val found = mutableListOf<Game>()
@@ -61,6 +72,14 @@ object GameScanner {
         val children = dir.listFiles() ?: return
         val hint = GameSystem.folderHints[dir.name.lowercase()] ?: inheritedHint
 
+        // "ScummVM/Beneath a Steel Sky/..." : every folder in a ScummVM folder is one game.
+        if (dir.name.equals("scummvm", true)) {
+            for (game in children.filter { it.isDirectory && !it.name.startsWith(".") }) {
+                scummvmContent(game)?.let { out += Game(it, cleanName(game.name), GameSystem.SCUMMVM, "ScummVM") }
+            }
+            return
+        }
+
         for (f in children) {
             if (f.name.startsWith(".")) continue
             if (f.isDirectory) {
@@ -73,6 +92,20 @@ object GameScanner {
                 Winlator.readDesktop(f)?.let { out += Game(f, cleanName(it.name), GameSystem.PC, "Winlator shortcut") }
                 continue
             }
+            if (ext == "exe" && f.nameWithoutExtension.equals("doukutsu", true)) {
+                // Cave Story's freeware release, played by the NXEngine engine.
+                out += Game(f, "Cave Story", GameSystem.CAVESTORY, "NXEngine")
+                continue
+            }
+            if (ext == "pak") {
+                // Quake: "<game>/id1/pak0.pak". Only the first pak starts the game.
+                if (f.name.equals("pak0.pak", true) && dir.name.equals("id1", true)) {
+                    val folder = dir.parentFile?.takeIf { it != root }?.name ?: "Quake"
+                    out += Game(f, cleanName(folder), GameSystem.QUAKE, "Quake engine")
+                }
+                continue
+            }
+            if (ext == "wad" && f.nameWithoutExtension.lowercase() in doomHelpers) continue
             if (ext == "exe" || ext == "com") {
                 if (ignoredExe.matches(f.nameWithoutExtension)) continue
                 val parent = f.parentFile
