@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- bunny ears -->
+    <path android:fillColor="#FFFFF5F8" android:strokeColor="#FF6B4558" android:strokeWidth="1.6"
+        android:pathData="M37,36 a7,16 0 1,0 14,0 a7,16 0 1,0 -14,0 Z" />
+    <path android:fillColor="#FFFFB6D0"
+        android:pathData="M40.5,37 a3.5,11 0 1,0 7,0 a3.5,11 0 1,0 -7,0 Z" />
+    <path android:fillColor="#FFFFF5F8" android:strokeColor="#FF6B4558" android:strokeWidth="1.6"
+        android:pathData="M57,36 a7,16 0 1,0 14,0 a7,16 0 1,0 -14,0 Z" />
+    <path android:fillColor="#FFFFB6D0"
+        android:pathData="M60.5,37 a3.5,11 0 1,0 7,0 a3.5,11 0 1,0 -7,0 Z" />
+    <!-- camera body -->
+    <path android:fillColor="#FFFF5FA2" android:strokeColor="#FF6B4558" android:strokeWidth="1.6"
+        android:pathData="M38,44 H70 A10,10 0 0 1 80,54 V70 A10,10 0 0 1 70,80 H38 A10,10 0 0 1 28,70 V54 A10,10 0 0 1 38,44 Z" />
+    <!-- lens -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M41,62 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0 Z" />
+    <path android:fillColor="#FF3B2A4A"
+        android:pathData="M45,62 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0 Z" />
+    <path android:fillColor="#FFFF8FC0"
+        android:pathData="M54,67 C46,61 49,55 54,58.5 C59,55 62,61 54,67 Z" />
+    <!-- flash dot and bow -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M33.5,50 a2.5,2.5 0 1,0 5,0 a2.5,2.5 0 1,0 -5,0 Z" />
+    <path android:fillColor="#FFFF4F96" android:strokeColor="#FF6B4558" android:strokeWidth="1.2"
+        android:pathData="M70,40 L63,35 L64,45 Z M70,40 L77,35 L76,45 Z" />
+    <path android:fillColor="#FFFF8FC0"
+        android:pathData="M67.5,40 a2.5,2.5 0 1,0 5,0 a2.5,2.5 0 1,0 -5,0 Z" />
+</vector>
